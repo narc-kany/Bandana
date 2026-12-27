@@ -28,7 +28,7 @@ The adapter reads the harness's JSON, asks the hook that Claude Code uses too, a
 | `subagent` | Rules for a subagent |
 | `stop` | Notes of the turn |
 
-Mode and persona are kept per harness, in `<config>/harness/<name>`. Switching Bandana off in one does not switch it off in another. The Codex plugin is an exception: it loads the same hook file as Claude Code and keeps its state in its own plugin folder.
+Mode and persona are kept per harness, in `<config>/harness/<name>`. Switching Bandana off in one does not switch it off in another. The Codex plugin is an exception: it loads the same hook file as Claude Code and keeps its state in its own plugin folder. So `/bandana off` in Codex does not stop the guard that `--harness codex` adds. To stop it, remove its entry from `.codex/hooks.json`, or set `BANDANA_GUARD_DESTRUCTIVE=0`, `BANDANA_GUARD_SECRETS=0` and `BANDANA_GUARD_READ=0`.
 
 The manifests and rule files are generated from `.claude-plugin/plugin.json`, `AGENT.md` and `commands/*.toml`:
 
