@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness codex --event pre-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

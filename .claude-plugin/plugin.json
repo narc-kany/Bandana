@@ -1,0 +1,45 @@
+{
+  "name": "bandana",
+  "version": "0.1.0",
+  "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+  "author": {
+    "name": "Sivanesh S",
+    "url": "https://github.com/narc-kany"
+  },
+  "homepage": "https://github.com/narc-kany/Bandana",
+  "repository": "https://github.com/narc-kany/Bandana",
+  "license": "MIT",
+  "keywords": ["minimal-diff", "code-review", "guardrails", "context", "memory"],
+  "hooks": [
+    "./hooks/claude-codex-hooks.json",
+    "./hooks/claude-band.json"
+  ],
+  "types": "./hooks/band/types.d.ts",
+  "userConfig": {
+    "ledger": {
+      "type": "boolean",
+      "title": "Task ledger",
+      "description": "Write each task's cost row to a CSV under ~/.config/bandana/band.",
+      "default": true
+    },
+    "webhookUrl": {
+      "type": "string",
+      "title": "Webhook URL",
+      "description": "Also POST each row here (https, or http on localhost). Empty: nothing is sent.",
+      "default": ""
+    },
+    "webhookToken": {
+      "type": "string",
+      "title": "Webhook token",
+      "description": "Sent as a Bearer token.",
+      "sensitive": true,
+      "default": ""
+    },
+    "sendNames": {
+      "type": "boolean",
+      "title": "Send names to the webhook",
+      "description": "Off: task name, project and session ids are blanked before sending.",
+      "default": true
+    }
+  }
+}

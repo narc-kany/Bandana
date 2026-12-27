@@ -1,0 +1,25 @@
+{
+  "id": "jev",
+  "name": "Jev",
+  "technique": "system-one-decision",
+  "description": "System One typed decision engine: atomic binary gates, bounded routing, and chained sub-conditions.",
+  "defaultLevel": "noul",
+  "shrink": { "auto": true, "threshold": 8000, "head": 35, "tail": 35, "errors": 35 },
+  "levels": {
+    "noul": {
+      "file": "noul.md",
+      "description": "Binary gate: atomic YES / NO / UNKNOWN checks with confidence and evidence. Default.",
+      "shrink": { "auto": true, "threshold": 6000, "head": 25, "tail": 25, "errors": 35 }
+    },
+    "choice": {
+      "file": "choice.md",
+      "description": "Bounded router: 2-5 exclusive options with not_for boundaries, one selected choice.",
+      "shrink": { "auto": true, "threshold": 8000, "head": 35, "tail": 35, "errors": 35 }
+    },
+    "tribunal": {
+      "file": "tribunal.md",
+      "description": "Chained sub-conditions: facts, scored rubric, typed verdict with a confidence gate.",
+      "shrink": { "auto": true, "threshold": 10000, "head": 45, "tail": 45, "errors": 40 }
+    }
+  }
+}

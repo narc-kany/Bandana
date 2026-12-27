@@ -1,0 +1,20 @@
+{
+  "id": "senator",
+  "name": "Senator",
+  "technique": "prompt-refinement",
+  "description": "Socratic prompt refinement and requirement interrogation before execution.",
+  "defaultLevel": "senator",
+  "shrink": { "auto": false, "threshold": 12000, "head": 60, "tail": 60, "errors": 40 },
+  "levels": {
+    "senator": {
+      "file": "senator.md",
+      "description": "Clarify an underspecified request with up to 5 grouped questions and defaults, then restate it and build. Default.",
+      "shrink": { "auto": false, "threshold": 12000, "head": 60, "tail": 60, "errors": 40 }
+    },
+    "bernie": {
+      "file": "bernie.md",
+      "description": "Cross-examine every assumption, then require sign-off on a locked specification before any change.",
+      "shrink": { "auto": false, "threshold": 8000, "head": 35, "tail": 35, "errors": 35 }
+    }
+  }
+}

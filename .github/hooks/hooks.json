@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event session-start || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event session-start }",
+        "timeoutSec": 15
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event prompt || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event prompt }",
+        "timeoutSec": 15
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event pre-tool || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event pre-tool }",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event post-tool || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event post-tool }",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event post-tool || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event post-tool }",
+        "timeoutSec": 15
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event subagent || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event subagent }",
+        "timeoutSec": 15
+      }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event pre-compact || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event pre-compact }",
+        "timeoutSec": 15
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event stop || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e \"var e=process.env,r=(e.PLUGIN_ROOT||e.COPILOT_PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness copilot --event stop }",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

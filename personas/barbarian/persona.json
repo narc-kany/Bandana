@@ -1,0 +1,24 @@
+{
+  "id": "barbarian",
+  "name": "Barbarian",
+  "technique": "condense",
+  "description": "Terse replies: answer first, ceremony gone, every technical fact kept verbatim.",
+  "defaultLevel": "barbarian",
+  "shrink": { "auto": true, "threshold": 6000, "head": 25, "tail": 25, "errors": 30 },
+  "levels": {
+    "barbarian": {
+      "file": "barbarian.md",
+      "description": "Terse, articles optional, full sentences where meaning needs them. Default."
+    },
+    "berserker": {
+      "file": "berserker.md",
+      "description": "Ultra-terse fragments, each fact said once.",
+      "shrink": { "auto": true, "threshold": 3000, "head": 0, "tail": 15, "errors": 40 }
+    },
+    "neanderthal": {
+      "file": "neanderthal.md",
+      "description": "Classical Chinese (文言文) register, fewest characters on screen.",
+      "shrink": { "auto": true, "threshold": 3000, "head": 0, "tail": 15, "errors": 40 }
+    }
+  }
+}

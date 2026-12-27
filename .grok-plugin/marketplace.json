@@ -1,0 +1,22 @@
+{
+  "name": "bandana",
+  "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+  "owner": {
+    "name": "Sivanesh S",
+    "url": "https://github.com/narc-kany"
+  },
+  "plugins": [
+    {
+      "name": "bandana",
+      "source": "./",
+      "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Sivanesh S",
+        "url": "https://github.com/narc-kany"
+      },
+      "homepage": "https://github.com/narc-kany/Bandana",
+      "repository": "https://github.com/narc-kany/Bandana"
+    }
+  ]
+}

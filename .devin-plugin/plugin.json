@@ -1,0 +1,23 @@
+{
+  "name": "bandana",
+  "version": "0.1.0",
+  "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+  "author": {
+    "name": "Sivanesh S",
+    "url": "https://github.com/narc-kany"
+  },
+  "homepage": "https://github.com/narc-kany/Bandana",
+  "repository": "https://github.com/narc-kany/Bandana",
+  "license": "MIT",
+  "keywords": [
+    "minimal-diff",
+    "code-review",
+    "guardrails",
+    "context",
+    "memory"
+  ],
+  "rules": "./AGENTS.md",
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "hooks": "./.devin-plugin/hooks.json"
+}

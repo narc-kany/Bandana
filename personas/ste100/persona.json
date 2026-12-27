@@ -1,0 +1,25 @@
+{
+  "id": "ste100",
+  "name": "ASD-STE100",
+  "technique": "simplified-technical-english",
+  "description": "Simplified Technical English (ASD-STE100) for unambiguous, zero-fluff technical communication.",
+  "defaultLevel": "captain",
+  "shrink": { "auto": true, "threshold": 8000, "head": 35, "tail": 35, "errors": 35 },
+  "levels": {
+    "cadet": {
+      "file": "cadet.md",
+      "description": "Foundational STE: active voice, short focused sentences, consistent terms.",
+      "shrink": { "auto": false, "threshold": 12000, "head": 60, "tail": 60, "errors": 40 }
+    },
+    "captain": {
+      "file": "captain.md",
+      "description": "Strict ASD-STE100: one word one meaning, 20/25-word limits, one instruction per sentence. Default.",
+      "shrink": { "auto": true, "threshold": 8000, "head": 35, "tail": 35, "errors": 35 }
+    },
+    "sully": {
+      "file": "sully.md",
+      "description": "Maximum precision: 12-word sentences, Status / Action / Verify, warnings first.",
+      "shrink": { "auto": true, "threshold": 3000, "head": 10, "tail": 20, "errors": 40 }
+    }
+  }
+}

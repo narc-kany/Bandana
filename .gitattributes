@@ -1,0 +1,2 @@
+# LF everywhere: bash cannot run a status line script with CRLF endings.
+* text=auto eol=lf

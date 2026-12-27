@@ -1,0 +1,13 @@
+{
+  "id": "bandana",
+  "name": "Bandana",
+  "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+  "version": "0.1.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false
+  }
+}

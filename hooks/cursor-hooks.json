@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event session-start",
+        "timeout": 15
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event prompt",
+        "timeout": 15
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event pre-tool",
+        "timeout": 15
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event pre-tool",
+        "timeout": 15
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event pre-tool",
+        "matcher": "Grep",
+        "timeout": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event post-tool",
+        "timeout": 15
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event post-tool",
+        "timeout": 15
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event subagent",
+        "timeout": 15
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event pre-compact",
+        "timeout": 15
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"BANDANA_DIR/hooks/bandana-harness-adapter.js\" --harness cursor --event stop",
+        "timeout": 15
+      }
+    ]
+  }
+}

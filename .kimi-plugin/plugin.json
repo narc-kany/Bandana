@@ -1,0 +1,52 @@
+{
+  "name": "bandana",
+  "version": "0.1.0",
+  "description": "Pragmatic Architect mode (Prune, Reuse, Synthesize) with local ReCAP memory, reply personas and a cost band.",
+  "author": "Sivanesh S",
+  "homepage": "https://github.com/narc-kany/Bandana",
+  "repository": "https://github.com/narc-kany/Bandana",
+  "license": "MIT",
+  "keywords": [
+    "minimal-diff",
+    "code-review",
+    "guardrails",
+    "context",
+    "memory"
+  ],
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "commands": "./.kimi-plugin/commands/",
+  "systemPromptPath": "./AGENT.md",
+  "hooks": [
+    {
+      "event": "UserPromptSubmit",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event prompt",
+      "timeout": 15
+    },
+    {
+      "event": "PreToolUse",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event pre-tool",
+      "timeout": 15
+    },
+    {
+      "event": "PostToolUse",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event post-tool",
+      "timeout": 15
+    },
+    {
+      "event": "PostToolUseFailure",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event post-tool",
+      "timeout": 15
+    },
+    {
+      "event": "PreCompact",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event pre-compact",
+      "timeout": 15
+    },
+    {
+      "event": "Stop",
+      "command": "node hooks/bandana-harness-adapter.js --harness kimi --event stop",
+      "timeout": 15
+    }
+  ]
+}

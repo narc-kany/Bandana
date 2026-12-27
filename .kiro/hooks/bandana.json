@@ -1,0 +1,49 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "bandana-session-start",
+      "description": "Bandana loads the rules, the plan and notes",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "command",
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event session-start"
+      },
+      "timeout": 15,
+      "enabled": true
+    },
+    {
+      "name": "bandana-pre-tool",
+      "description": "Bandana stops destructive commands and reads of secret files",
+      "trigger": "PreToolUse",
+      "action": {
+        "type": "command",
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event pre-tool"
+      },
+      "timeout": 15,
+      "enabled": true
+    },
+    {
+      "name": "bandana-post-tool",
+      "description": "Bandana records what a call did",
+      "trigger": "PostToolUse",
+      "action": {
+        "type": "command",
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event post-tool"
+      },
+      "timeout": 15,
+      "enabled": true
+    },
+    {
+      "name": "bandana-stop",
+      "description": "Bandana saves notes of the turn",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event stop"
+      },
+      "timeout": 15,
+      "enabled": true
+    }
+  ]
+}

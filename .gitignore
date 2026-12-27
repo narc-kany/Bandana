@@ -1,0 +1,6 @@
+# Test and benchmark output stays on the machine that made it.
+reports/
+.playwright-mcp/
+
+# Written by `claude plugin test`.
+.claude-plugin/types/

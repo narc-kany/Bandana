@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "pre_user_prompt": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event prompt",
+        "show_output": true
+      }
+    ],
+    "pre_run_command": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event pre-tool",
+        "show_output": true
+      }
+    ],
+    "pre_read_code": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event pre-tool",
+        "show_output": true
+      }
+    ],
+    "post_run_command": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event post-tool",
+        "show_output": false
+      }
+    ],
+    "post_write_code": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event post-tool",
+        "show_output": false
+      }
+    ],
+    "post_cascade_response": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness windsurf --event stop",
+        "show_output": false
+      }
+    ]
+  }
+}

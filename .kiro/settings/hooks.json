@@ -1,0 +1,34 @@
+{
+  "hooks": {
+    "agentSpawn": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event session-start",
+        "timeout_ms": 15000
+      }
+    ],
+    "userPromptSubmit": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event prompt",
+        "timeout_ms": 15000
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event pre-tool",
+        "timeout_ms": 15000
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event post-tool",
+        "timeout_ms": 15000
+      }
+    ],
+    "stop": [
+      {
+        "command": "node hooks/bandana-harness-adapter.js --harness kiro --event stop",
+        "timeout_ms": 15000
+      }
+    ]
+  }
+}

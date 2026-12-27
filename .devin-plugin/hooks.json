@@ -1,0 +1,57 @@
+{
+  "SessionStart": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node -e \"var e=process.env,r=(e.DEVIN_PLUGIN_ROOT||e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness devin --event session-start",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node -e \"var e=process.env,r=(e.DEVIN_PLUGIN_ROOT||e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness devin --event prompt",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node -e \"var e=process.env,r=(e.DEVIN_PLUGIN_ROOT||e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness devin --event pre-tool",
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node -e \"var e=process.env,r=(e.DEVIN_PLUGIN_ROOT||e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness devin --event post-tool",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node -e \"var e=process.env,r=(e.DEVIN_PLUGIN_ROOT||e.PLUGIN_ROOT||e.CLAUDE_PLUGIN_ROOT||'.').split(String.fromCharCode(92)).join('/');require(require('path').resolve(r,'hooks/bandana-harness-adapter.js'))\" -- --harness devin --event stop",
+          "timeout": 15
+        }
+      ]
+    }
+  ]
+}
