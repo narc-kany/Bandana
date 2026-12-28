@@ -10,6 +10,7 @@
 // config.json "mem": {"kg": false} for the graph alone.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { createHash } = require('crypto');
 const mem = require('./bandana-mem');
@@ -29,6 +30,8 @@ const MAX_SYMBOLS = 4000; // of a whole project; a file that was edited always g
 const FILE_SYMBOLS = 60;
 const MAX_READ = 512 * 1024;
 const REINDEX_MS = 6 * 60 * 60 * 1000;
+const STATIC_MS = 40; // reading definitions after one event; the full index picks up what is left
+const TIDY = 2; // raised when older command nodes need another clean-up
 
 const WEIGHTS = {
   fixed_by: 1, failed_with: 0.95, rejected_because: 0.9, edited: 0.85, covers: 0.8, imports: 0.75, targets: 0.7,
@@ -101,6 +104,64 @@ function recordFor(root, event) {
   } catch (e) { /* not recorded */ }
 }
 
+// ---- command text ----
+
+const PLACE = `("[^"\\n]*"|'[^'\\n]*'|(?:\\\\ |[^\\s;&|"'])+)`;
+// A leading change of folder, up to the command that follows it.
+const LEAD = new RegExp('^(?:cd|chdir|pushd|sl|Set-Location|Push-Location)(?:[ \\t]+(?:-(?:Literal)?Path|/d|--))?(?:[ \\t]+' + PLACE + ')?[ \\t]*(?:\\|\\|[ \\t]*exit(?:[ \\t]+\\d+)?[ \\t]*)?(?:&&|;|\\r?\\n|$)', 'i');
+// Further on in the command, a change to the project's root: it is where commands run anyway.
+const TO_ROOT = /(^|&&|;|\n)[ \t]*(?:cd|Set-Location)[ \t]+(["']?)\.\/?\2[ \t]*(?:&&|;|\n)/gi;
+const LOOKS_AROUND = /^(?:cd|chdir|pushd|popd|sl|(?:Set|Push|Pop|Get)-Location|pwd|ls|ll|dir|Get-ChildItem)(?:\s[^|<>$`]*)?$/i;
+
+const spots = new Map();
+// A folder as a shell on this machine may spell it: C:\a\b, C:/a/b or /c/a/b. What follows it in the path is kept.
+function spotOf(dir) {
+  if (!spots.has(dir)) {
+    const [, drive, rest] = /^(?:([A-Za-z]):)?[\\/]*(.*?)[\\/]*$/.exec(dir);
+    const steps = rest.split(/[\\/]+/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
+    spots.set(dir, rest ? new RegExp('(?<![\\w.])' + (drive ? '(?:' + drive + ':|/' + drive + '|/mnt/' + drive + ')' : '') + '[\\\\/]+' + steps + '(?![\\w.-])([\\\\/][^\\s"\'`;&|<>)]*)?', drive ? 'gi' : 'g') : null);
+  }
+  return spots.get(dir);
+}
+// Paths of this machine as paths of the project, and the home folder as "~".
+function localPaths(text, root) {
+  const cut = (all, tail) => slashed(tail || '').replace(/^\/+/, '');
+  let out = String(text);
+  for (const [dir, make] of [[root, (rest) => rest || '.'], [os.homedir(), (rest) => '~' + (rest && '/' + rest)]]) {
+    const spot = dir && spotOf(slashed(dir));
+    if (spot) out = out.replace(spot, (all, tail) => make(cut(all, tail)));
+  }
+  return out;
+}
+
+// The command without the change of folder in front of it, or '' when it only moved or looked around. A folder other
+// than the project's root stays as "[in <folder>]": the same tests in two packages are two commands.
+function commandOf(command, root = '', cwd = root) {
+  let rest = String(command).trim();
+  let place = cwd;
+  for (let m; rest && (m = LEAD.exec(rest));) {
+    const to = (m[1] || '').replace(/^["']|["']$/g, '').replace(/\\ /g, ' ').replace(/^\/([a-z])(?=\/|$)/i, process.platform === 'win32' ? '$1:' : '$&');
+    // The folder on record may be the one the command ended in.
+    if (to && !/[$~`]/.test(to)) place = !path.isAbsolute(to) && slashed(place).endsWith('/' + to.replace(/\/+$/, '')) && !exists(path.resolve(place, to)) ? place : path.resolve(place || '.', to);
+    else if (to) place = to;
+    rest = rest.slice(m[0].length).trim();
+  }
+  if (rest.split(/&&|;|\n/).every((part) => !part.trim() || LOOKS_AROUND.test(part.trim()))) return '';
+  rest = localPaths(rest, root).replace(TO_ROOT, '$1');
+  if (!root || !place) return rest;
+  const inside = path.isAbsolute(place) ? slashed(path.relative(root, place)) : place;
+  return (inside ? '[in ' + (inside.startsWith('..') || path.isAbsolute(inside) ? path.basename(place) : inside) + '] ' : '') + rest;
+}
+
+const KEY_COMMAND = new RegExp('^(?:\\w+=\\S*\\s+)*(?:' + [
+  '(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?(?:test|build|lint|check|typecheck|tsc)\\b', 'node\\s+(?:--\\S+\\s+)*--test\\b',
+  '(?:(?:npx|bunx|yarn|pnpm\\s+exec)\\s+(?:--?\\S+\\s+)*)?(?:jest|vitest|mocha|tsc|eslint|playwright\\s+test|cypress\\s+run)(?=\\s|$)',
+  '(?:python3?\\s+-m\\s+)?(?:pytest|unittest|tox|mypy|ruff)(?=\\s|$)', '(?:cargo|go|dotnet|mvn|gradle|(?:\\./)?gradlew|swift|deno)\\s+(?:test|build|check|vet|clippy|verify)\\b',
+  'make(?:\\s+(?:test|build|check|all))?\\s*$', 'claude\\s+plugin\\s+(?:validate|test)\\b',
+].join('|') + ')');
+// A command that runs tests, a build or a linter, and does not only mention one.
+const isKeyCommand = (text) => String(text).replace(/^\[in [^\]]*\]\s*/, '').split(/&&|\|\||[;|\n]/).some((part) => KEY_COMMAND.test(part.trim()));
+
 // The path from the project's root, or '' for a file outside it.
 function relative(root, file, cwd = root) {
   const rel = slashed(path.relative(root, path.resolve(cwd, String(file))));
@@ -112,7 +173,9 @@ const FILE_IN_TEXT = /(?:[A-Za-z]:)?(?:[\w.@~+-]*[\\/])*[\w.@+-]+\.[A-Za-z]\w{0,
 function filesIn(text, root, cwd = root, limit = 8) {
   const out = new Set();
   let tries = 0;
-  for (const [name] of String(text).slice(0, 20000).replace(/file:\/\/\/?/g, '').matchAll(FILE_IN_TEXT)) {
+  let said = String(text).slice(0, 20000).replace(/file:\/\/\/?/g, '');
+  if (process.platform === 'win32') said = said.replace(/(^|[\s"'=(])\/([a-z])(?=\/)/gi, '$1$2:'); // Git Bash writes C:/ as /c/
+  for (const [name] of said.matchAll(FILE_IN_TEXT)) {
     if (out.size >= limit || ++tries > 200) break;
     const rel = relative(root, name, cwd) || relative(root, name);
     if (!rel || out.has(rel) || SKIP_DIR.test(rel.replace(TEST_FILE, ''))) continue;
@@ -143,6 +206,14 @@ function fileNode(graph, rel, { root, ...more } = {}) {
   return node(graph, { id: fileId(rel), type: 'file', label: rel, path: rel, ...(size ? { estTokens: size / 4 } : {}), ...more });
 }
 
+function readFiles(graph, sess, files, root, at) {
+  const deadline = Date.now() + STATIC_MS;
+  for (const rel of files) {
+    link(graph, sess, 'read', fileNode(graph, rel, { root, ts: at.ts, sessionId: at.session, hit: false }), at);
+    if (Date.now() < deadline) refreshStatic(graph, root, rel, deadline);
+  }
+}
+
 const edgesOf = (graph, test) => [...graph.edges.values()].filter(test);
 
 function applyEvent(graph, ev, root) {
@@ -160,16 +231,19 @@ function applyEvent(graph, ev, root) {
   if (kind === 'edit' || kind === 'read') {
     const file = fileNode(graph, ev.f, { root, ts, sessionId: session });
     link(graph, sess, kind === 'edit' ? 'edited' : 'read', file, at);
+    if (kind === 'edit' || !graph.nodes.get(file).fileHash) refreshStatic(graph, root, ev.f);
     if (kind === 'edit') {
-      refreshStatic(graph, root, ev.f);
       // An edit tool's own failure ("string not found") is over once an edit of that file goes through.
       for (const error of openErrors((n) => n.path === ev.f)) resolve(error, []);
     }
   } else if (kind === 'run' || kind === 'fail') {
     const error = kind === 'fail' && errorLine(ev.e);
     const files = ev.files || [];
-    const command = ev.c && node(graph, { id: commandId(ev.c), type: 'command', label: oneLine(ev.c.split('\n')[0]), summary: ev.c, sessionId: session, ts });
+    const said = commandOf(ev.c || '', root);
+    const command = said && node(graph, { id: commandId(said), type: 'command', label: oneLine(said.split('\n')[0]), summary: said, sessionId: session, ts });
     if (command) link(graph, sess, 'ran', command, at);
+    // Work done in the shell touches files too: without them a session would have no file, and so no symbol, to show.
+    if (!error) readFiles(graph, sess, files, root, at);
     if (error) {
       const id = 'err:' + hash(error.replace(/\d+/g, '#') + '\n' + (files[0] || ev.f || ''));
       node(graph, { id, type: 'error', label: error, summary: ev.e, status: 'open', sessionId: session, ts, ...(ev.f ? { path: ev.f } : {}) });
@@ -220,7 +294,7 @@ function fold(graph, { base, root, deadline = Infinity }) {
     }
     events.sort((a, b) => a.ts - b.ts);
     graph.batch(() => {
-      if (!graph.meta.root) { graph.setMeta({ root: slashed(root), name: path.basename(root) }); seed(graph, root); }
+      if (!graph.meta.root) { graph.setMeta({ root: slashed(root), name: path.basename(root) }); seed(graph, root, base); }
       for (let i = 0; i < events.length; i++) {
         if (Date.now() > deadline) { left = events.slice(i); break; }
         applyEvent(graph, events[i], root);
@@ -233,9 +307,9 @@ function fold(graph, { base, root, deadline = Infinity }) {
 }
 
 // What the notes already recorded, copied once so that a project does not start empty. The notes are only read.
-function seed(graph, root) {
+function seed(graph, root, base) {
   try {
-    if (!mem.hasStore()) return;
+    if (!mem.hasStore(base)) return;
     mem.withStore((store) => {
       if (!store.all || !store.edges) return;
       const known = new Map(store.all().filter((n) => !n.superseded_by && !n.forgotten_at).map((n) => [n.id, n]));
@@ -243,7 +317,7 @@ function seed(graph, root) {
         const ts = n.created_at;
         if (n.type === 'session') return node(graph, { id: sessionId(n.metadata.session_id || n.label), type: 'session', label: n.label, sessionId: n.metadata.session_id || '', status: 'closed', ts });
         if (n.type === 'file') return fileNode(graph, n.label, { root, ts });
-        if (n.type === 'command') return node(graph, { id: commandId(n.label), type: 'command', label: n.label, summary: n.label, ts });
+        if (n.type === 'command') { const said = commandOf(n.label, root); return said && node(graph, { id: commandId(said), type: 'command', label: said, summary: said, ts }); }
         // Whether it was ever fixed is not known, so it is not shown as open.
         return node(graph, { id: 'err:' + hash(n.label.replace(/\d+/g, '#') + '\n'), type: 'error', label: n.label, status: 'closed', ts });
       };
@@ -252,9 +326,13 @@ function seed(graph, root) {
       for (const e of store.edges()) {
         const [a, b] = [known.get(e.source_id), known.get(e.target_id)];
         if (!rels[e.relation] || !a || !b || !types.has(a.type) || !types.has(b.type)) continue;
-        link(graph, make(a), rels[e.relation], make(b), { session: a.metadata.session_id || '', ts: e.created_at });
+        const [from, to] = [make(a), make(b)];
+        if (!from || !to) continue;
+        const at = { session: a.metadata.session_id || '', ts: e.created_at };
+        link(graph, from, rels[e.relation], to, at);
+        if (e.relation === 'ran') for (const rel of filesIn(b.label, root)) link(graph, from, 'read', fileNode(graph, rel, { root, ts: at.ts, hit: false }), at);
       }
-    }, { readOnly: true });
+    }, { readOnly: true, base });
   } catch (e) { /* the graph starts empty */ }
 }
 
@@ -396,11 +474,12 @@ function dropStatic(graph, id, rel) {
 }
 
 // After an edit: that file, and what it imports when that was never read.
-function refreshStatic(graph, root, rel) {
+function refreshStatic(graph, root, rel, deadline = Date.now() + STATIC_MS) {
   const connect = indexFile(graph, root, rel);
   if (!connect) return;
   connect();
   for (const e of edgesOf(graph, (x) => x.from === fileId(rel) && x.rel === 'imports')) {
+    if (Date.now() > deadline) break;
     const target = graph.nodes.get(e.to);
     if (target && !target.fileHash) indexFile(graph, root, target.path)?.();
   }
@@ -416,11 +495,12 @@ function rebuildStatic(graph, root) {
   const limit = Math.min(FILE_SYMBOLS, Math.floor(MAX_SYMBOLS / Math.max(1, files.length)));
   const known = new Set(files);
   graph.batch(() => {
-    if (!graph.meta.root) graph.setMeta({ root: slashed(root), name: path.basename(root) });
+    if (!graph.meta.root) { graph.setMeta({ root: slashed(root), name: path.basename(root) }); seed(graph, root, mem.storeBase(root)); }
+    pruneNoise(graph);
     for (const n of [...graph.nodes.values()]) if (n.type === 'file' && n.fileHash && !known.has(n.path) && !exists(path.join(root, n.path))) dropStatic(graph, n.id, n.path);
     const connect = files.map((rel) => indexFile(graph, root, rel, { limit: edited.has(fileId(rel)) ? FILE_SYMBOLS : limit, sources: files }));
     for (const finish of connect) finish?.();
-    graph.setMeta({ indexedAt: Date.now() });
+    graph.setMeta({ indexedAt: Date.now(), tidy: TIDY });
   });
   return { files: files.length, nodes: graph.nodes.size, edges: graph.edges.size };
 }
@@ -429,11 +509,41 @@ function rebuildStatic(graph, root) {
 function claimIndex(base) {
   const marker = base + '.kg.index';
   try { if (Date.now() - fs.statSync(marker).mtimeMs < REINDEX_MS) return false; } catch (e) { /* never indexed */ }
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
   fs.writeFileSync(marker, String(Date.now()));
   return true;
 }
 
 // ---- prune ----
+
+// Commands recorded before they were cleaned up: one that only moved around goes, and spellings of the same command
+// become one node with their counts and edges. Errors, fixes, files, checkpoints and decisions stay.
+function pruneNoise(graph) {
+  const root = graph.meta.root || '';
+  let gone = 0;
+  graph.batch(() => {
+    for (const n of [...graph.nodes.values()]) {
+      if (n.type !== 'command') continue;
+      // Stored on one line, so the line end after "cd <folder>" is a space here.
+      const said = commandOf((n.summary || n.label).replace(new RegExp('^((?:cd|pushd|Set-Location)[ \\t]+' + PLACE + ')[ \\t]+(?![;&|])', 'i'), '$1; '), root);
+      const mine = edgesOf(graph, (e) => e.from === n.id || e.to === n.id);
+      const ran = mine.filter((e) => e.rel === 'ran');
+      for (const e of ran) for (const rel of filesIn(n.summary, root)) link(graph, e.from, 'read', fileNode(graph, rel, { root, ts: e.ts, hit: false }), { session: e.sessionId, ts: e.ts });
+      if (said === n.summary || (!n.summary && said === n.label) || (n.pinned && !said)) continue;
+      const id = said && commandId(said);
+      if (id === n.id) continue;
+      if (id) {
+        const same = { id, type: 'command', label: said, summary: said, sessionId: n.sessionId, ...(n.pinned ? { pinned: true } : {}) };
+        node(graph, { ...same, ts: n.firstSeenTs, hit: false });
+        node(graph, { ...same, ts: n.lastSeenTs, hit: n.hitCount });
+        for (const e of mine) graph.upsertEdge({ ...e, from: e.from === n.id ? id : e.from, to: e.to === n.id ? id : e.to });
+      } else for (const e of mine) if (e.rel === 'failed_with') for (const r of ran) link(graph, r.from, 'failed_with', e.to, { session: r.sessionId, ts: e.ts });
+      graph.removeNodes([n.id]);
+      gone++;
+    }
+  });
+  return gone;
+}
 
 // Old, finished history goes, with its edges. Pinned nodes, open errors, recent fixes and files on disk stay.
 function prune(graph, { now = Date.now(), days = getMemSettings().closedActionTtlDays } = {}) {
@@ -441,6 +551,7 @@ function prune(graph, { now = Date.now(), days = getMemSettings().closedActionTt
   const longLimit = now - Math.max(days * 3, 90) * DAY;
   const before = { nodes: graph.nodes.size, edges: graph.edges.size };
   graph.batch(() => {
+    pruneNoise(graph);
     const keep = new Set();
     for (const e of graph.edges.values()) {
       const [from, to] = [graph.nodes.get(e.from), graph.nodes.get(e.to)];
@@ -755,6 +866,15 @@ function byType(nodes) {
   return out;
 }
 
+// The whole project, a few of each kind in turn: hundreds of commands would otherwise push every file off the picture.
+const TURNS = ['file', 'file', 'command', 'symbol', 'error', 'fix', 'checkpoint', 'decision', 'recap_step'];
+function inTurns(nodes) {
+  const queues = new Map(TURNS.map((t) => [t, nodes.filter((n) => n.type === t).reverse()]));
+  const out = nodes.filter((n) => n.type === 'session');
+  while (out.length < nodes.length) for (const t of TURNS) if (queues.get(t).length) out.push(queues.get(t).pop());
+  return out;
+}
+
 function sessionsOf(graph) {
   const count = new Map();
   for (const e of graph.edges.values()) if (graph.nodes.get(e.from)?.type === 'session') count.set(e.from, (count.get(e.from) || 0) + 1);
@@ -763,27 +883,34 @@ function sessionsOf(graph) {
 }
 
 // What the dashboard draws. session is an id or 'all'; without one, the latest session that has any nodes.
+// For 'all', the hops start at every session, and two hops give the whole project, untouched files included.
 function view(graph, { session, hops = 1, types = [], q = '', budget = DEFAULT_BUDGET, limit = 400, changed } = {}) {
   const now = Date.now();
   const availableSessions = sessionsOf(graph);
   const chosen = session === 'all' ? '' : session || availableSessions[0]?.id || '';
   const options = { session: chosen || undefined, query: q || undefined, changed, now };
   const cut = slice(graph, { ...options, budget, hops: Math.max(1, hops) });
-  const near = chosen ? within(graph, [sessionId(chosen)], 1 + hops) : null;
+  const from = (chosen ? [chosen] : hops < 2 ? availableSessions.map((s) => s.id) : []).map(sessionId);
+  const near = from.length ? within(graph, from, 1 + hops) : null;
   const { ids, score, hits } = cut.ranked;
-  // Nodes the walk gave no rank are still part of the session.
-  const all = [...new Set([...ids, ...(near || graph.nodes.keys())])].filter((id) => !near || near.has(id)).map((id) => graph.nodes.get(id)).filter(Boolean);
+  // Nodes the walk gave no rank are still part of the answer, the most connected first.
+  const degree = new Map();
+  for (const e of graph.edges.values()) for (const id of [e.from, e.to]) degree.set(id, (degree.get(id) || 0) + 1);
+  const rest = [...(near || graph.nodes.keys())].sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0));
+  const ranked = [...new Set([...ids, ...rest])].filter((id) => !near || near.has(id)).map((id) => graph.nodes.get(id)).filter(Boolean);
+  const all = chosen || q ? ranked : inTurns(ranked);
   const wanted = types.length ? all.filter((n) => types.includes(n.type)) : all;
   const nodes = wanted.slice(0, limit);
   const shown = new Set(nodes.map((n) => n.id));
   const edges = edgesOf(graph, (e) => shown.has(e.from) && shown.has(e.to)).map((e) => ({ ...e, decay: Number(decay(graph, e, now).toFixed(3)) }));
   const recency = new Map();
+  const failed = new Set(edgesOf(graph, (e) => e.rel === 'failed_with').map((e) => e.from));
   for (const e of edges) for (const id of [e.from, e.to]) recency.set(id, Math.max(recency.get(id) || 0, e.decay));
   return {
     session: chosen || 'all', hops,
     nodes: nodes.map((n) => ({
       ...n, fileHash: undefined, test: n.type === 'file' && isTest(n.path), score: Number((score.get(n.id) || 0).toFixed(4)),
-      decay: recency.get(n.id) ?? 1, ...(q ? { match: hits.has(n.id) } : {}),
+      decay: recency.get(n.id) ?? 1, ...(n.type === 'command' ? { key: failed.has(n.id) || isKeyCommand(n.summary || n.label) } : {}), ...(q ? { match: hits.has(n.id) } : {}),
     })),
     edges,
     stats: { nodes: all.length, edges: edges.length, graphNodes: graph.nodes.size, graphEdges: graph.edges.size, byType: byType(all), hubs: hubs(graph) },
@@ -844,18 +971,47 @@ const promptHint = (session, prompt) => quietly(() => {
 
 // ---- the dashboard's copy ----
 
-// Every project's graph: { key, name, root, base }. The key is what a page may ask for; a path never is.
-function projects() {
+// Every project: { key, name, root, base, graph }. The key is what a page may ask for; a path never is. roots: folders
+// of recorded sessions as { root, seen, session }, so that a project counts before it has a graph.
+const figures = new Map(); // graph files -> what the list says about them
+const stampOf = (base) => ['.kg.jsonl', '.db', '.db-wal'].map((ext) => { try { const s = fs.statSync(base + ext); return s.mtimeMs + ':' + s.size; } catch (e) { return ''; } }).join('|');
+function figuresOf(base) {
+  const stamp = stampOf(base);
+  if (figures.get(base)?.stamp !== stamp) {
+    const graph = openGraph(base);
+    try {
+      const sessions = sessionsOf(graph);
+      const types = byType([...graph.nodes.values()]);
+      const linked = new Set(edgesOf(graph, (e) => e.rel === 'fixed_by' && !e.meta.candidate && graph.nodes.get(e.from)?.type === 'error').map((e) => e.from));
+      figures.set(base, { stamp, root: graph.meta.root, name: graph.meta.name, tidy: graph.meta.tidy === TIDY, nodes: graph.nodes.size, sessions: sessions.map((s) => s.id),
+        edges: graph.edges.size, files: types.file || 0, symbols: types.symbol || 0, fixes: types.fix || 0, errors: types.error || 0, linked: linked.size,
+        compactions: [...graph.nodes.keys()].filter((id) => id.startsWith('chk:compact-')).length, slice: slice(graph, { session: sessions[0]?.id }).tokens,
+        lastSeenTs: Math.max(0, ...[...graph.nodes.values()].filter((n) => n.type === 'session').map((n) => n.lastSeenTs)) });
+    } finally { graph.close(); }
+  }
+  const { stamp: _, ...known } = figures.get(base);
+  return { ...known, sessions: new Set(known.sessions) };
+}
+
+function projects(roots = []) {
   let names = [];
-  try { names = fs.readdirSync(mem.memDir()); } catch (e) { return []; }
+  try { names = fs.readdirSync(mem.memDir()); } catch (e) { /* no store yet */ }
   const ext = usesSqlite() ? '.db' : '.kg.jsonl';
   const out = [];
   for (const file of names.filter((f) => f.endsWith(ext) && /^[0-9a-f]{64}\./.test(f))) {
     const base = path.join(mem.memDir(), file.slice(0, -ext.length));
     try {
-      const graph = openGraph(base);
-      try { if (graph.meta.root) out.push({ key: path.basename(base).slice(0, 16), name: graph.meta.name, root: graph.meta.root, base, lastSeenTs: Math.max(0, ...[...graph.nodes.values()].filter((n) => n.type === 'session').map((n) => n.lastSeenTs)) }); } finally { graph.close(); }
+      const known = figuresOf(base);
+      if (known.root) out.push({ key: path.basename(base).slice(0, 16), base, graph: true, ...known });
     } catch (e) { /* unreadable: not offered */ }
+  }
+  for (const { root, seen, session } of roots) {
+    const base = mem.storeBase(root);
+    let one = out.find((o) => o.base === base);
+    if (!one && exists(root)) out.push(one = { key: path.basename(base).slice(0, 16), name: path.basename(root), root, base, graph: false, tidy: false, nodes: 0, sessions: new Set(), lastSeenTs: seen });
+    if (!one) continue;
+    one.lastSeenTs = Math.max(one.lastSeenTs, seen);
+    if (session) one.sessions.add(session);
   }
   return out.sort((a, b) => b.lastSeenTs - a.lastSeenTs);
 }
@@ -864,8 +1020,9 @@ const snapshotFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(re
 
 // The latest session, small enough to be written into a saved page.
 function saveSnapshot(graph, session) {
-  const seen = view(graph, { session, hops: 2, limit: 80 });
-  if (!seen.nodes.length) return;
+  // A session that has done nothing yet would replace the last useful picture with one lone box.
+  const seen = view(graph, { session: sessionsOf(graph).some((s) => s.id === session) ? session : '', hops: 2, limit: 80 });
+  if (!seen.edges.length) return;
   // A saved page may be passed on, so the folders of this machine stay out of it.
   const cli = 'node hooks/bandana-mem.js kg';
   const contextSliceText = seen.cli ? seen.contextSliceText.replace(seen.cli, cli) : seen.contextSliceText;
@@ -880,7 +1037,7 @@ const onStop = (session, { deadline } = {}) => quietly(() => withGraph((graph) =
 
 // ---- commands ----
 
-const USAGE = 'kg slice [--session <id>] [--query <text>] [--file <path>] [--hops 1|2] [--budget 650] [--json] | kg node <id> | kg stats [--session <id>] | kg rebuild-static';
+const USAGE = 'kg slice [--session <id>] [--query <text>] [--file <path>] [--hops 1|2] [--budget 650] [--json] | kg node <id> | kg stats [--session <id>] | kg rebuild-static | kg prune-noise';
 
 // The answer to one `kg` command, as plain text.
 function run([verb, ...rest], flags = {}, session = '') {
@@ -890,6 +1047,7 @@ function run([verb, ...rest], flags = {}, session = '') {
     const done = withGraph((graph) => rebuildStatic(graph, mem.projectDir()), { create: true });
     return 'Indexed ' + done.files + ' files: ' + done.nodes + ' nodes and ' + done.edges + ' edges in the graph.';
   }
+  if (verb === 'prune-noise') return rest.length ? usage : 'Removed or merged ' + (withGraph(pruneNoise) || 0) + ' command nodes. Errors, fixes, files, checkpoints and decisions are kept.';
   const target = typeof flags.session === 'string' ? flags.session : session;
   const answer = {
     slice() {
@@ -916,26 +1074,41 @@ function run([verb, ...rest], flags = {}, session = '') {
   return answer ? redact(answer() ?? 'No graph is recorded for this project yet. It fills in as files are edited and commands run; `kg rebuild-static` reads the imports now.') : usage;
 }
 
+// What a page may know of each project: no folder.
+const offered = (list) => list.map(({ key, name, graph, nodes, sessions, lastSeenTs, edges = 0, files = 0, symbols = 0, fixes = 0 }) => ({ key, name, indexed: graph, nodes, edges, files, symbols, fixes, sessions: sessions.size, lastSeenTs }));
+// What the Overview says of every graph: counts only.
+const totals = (roots) => (!enabled() ? { on: false, projects: [] } : { on: true, projects: projects(roots).filter((p) => p.graph)
+  .map(({ name, nodes, edges, files, symbols, fixes, errors, linked, compactions, slice: tokens }) => ({ name, nodes, edges, files, symbols, fixes, errors, linked, compactions, slice: tokens })) });
+
 // One answer for the dashboard. project is a key or a name from projects(), session an id, its first 8 or more
 // characters, or 'all'. null when there is no such project or session.
-function query({ project = '', session = '', ...options } = {}) {
+// The page asks again on each change of session, hops or search: git, the slowest step, is asked once in a few seconds.
+const GIT_MS = 5000;
+const statuses = new Map();
+function changedLately(graph, root) {
+  if (!(Date.now() - statuses.get(root)?.at < GIT_MS)) statuses.set(root, { changed: gitChanged(graph, root), at: Date.now() });
+  return statuses.get(root).changed;
+}
+
+function query({ project = '', session = '', roots, ...options } = {}) {
   if (!enabled()) return { ok: true, off: true, projects: [] };
-  const list = projects();
+  const list = projects(roots);
   const open = (one, fn) => withGraph(fn, { base: one.base, root: one.root });
   const find = (graph) => sessionsOf(graph).find((s) => s.id === session || (session.length >= 8 && s.id.startsWith(session)))?.id;
   let candidates = list.filter((one) => !project || one.key === project || one.name === project);
   if (session && session !== 'all') candidates = candidates.filter((one) => open(one, find));
   const [chosen] = candidates;
-  const known = list.map(({ key, name }) => ({ key, name }));
+  const known = offered(list);
   if (!chosen) return project || session ? null : { ok: true, projects: known };
+  // A listed project whose graph could not be built yet still answers, so that the page can offer the others.
   return open(chosen, (graph) => ({
     ok: true, project: chosen.key, projects: known,
-    ...view(graph, { ...options, session: session && session !== 'all' ? find(graph) : session, changed: gitChanged(graph, chosen.root) }),
-  }));
+    ...view(graph, { ...options, session: session && session !== 'all' ? find(graph) : session, changed: changedLately(graph, chosen.root) }),
+  })) || { ok: true, project: chosen.key, projects: known };
 }
 
 module.exports = {
-  WEIGHTS, USAGE, addPlan, applyEvent, bm25, claimIndex, commandId, decay, describe, enabled, fileId, filesIn, fold, forget, gitChanged, hasGraph, importsOf, isTest,
-  onStop, openGraph, pagerank, projects, promptHint, prune, query, rank, rebuildStatic, record, recordFor, relative, run, saveFrontier, saveSnapshot, sessionId, slice, snapshotFile,
-  startContext, subagentContext, symbolId, tokenize, view, withGraph, within,
+  WEIGHTS, USAGE, addPlan, applyEvent, bm25, claimIndex, commandId, commandOf, decay, describe, enabled, fileId, filesIn, fold, forget, gitChanged, hasGraph, importsOf, isKeyCommand, isTest, localPaths,
+  onStop, openGraph, pagerank, projects, offered, promptHint, prune, pruneNoise, query, rank, rebuildStatic, record, recordFor, relative, run, saveFrontier, saveSnapshot, sessionId, slice, snapshotFile,
+  startContext, subagentContext, symbolId, tokenize, totals, view, withGraph, within,
 };

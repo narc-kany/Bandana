@@ -57,7 +57,7 @@ test('serves the board, health and data on loopback, read-only, to its own host 
   assert.match(page.headers['content-security-policy'], /default-src 'none'; script-src 'sha256-/);
 
   const health = await get(port, '/health', { host: `localhost:${port}` });
-  assert.deepStrictEqual(JSON.parse(health.body), { ok: true, app: 'bandana', pid: process.pid, version: 11 });
+  assert.deepStrictEqual(JSON.parse(health.body), { ok: true, app: 'bandana', pid: process.pid, version: 16 });
 
   const api = await get(port, '/api/data');
   assert.strictEqual(api.status, 200);
@@ -248,6 +248,9 @@ test('sessions and checkpoints over the API, and what it refuses', async (t) => 
   assert.strictEqual(page.headers['cross-origin-resource-policy'], 'same-origin');
   const hashed = require('crypto').createHash('sha256').update(page.body.match(/<script>([\s\S]*?)<\/script>/)[1]).digest('base64');
   assert.ok(page.headers['content-security-policy'].includes(hashed), 'the token is inside the hashed script');
+  const early = require('crypto').createHash('sha256').update(/<head>[\s\S]*?<script type="text\/javascript">([\s\S]*?)<\/script>/.exec(page.body)[1]).digest('base64');
+  assert.match(page.headers['content-security-policy'], /script-src 'sha256-[^' ]+' 'sha256-[^' ]+';/, 'two scripts by hash and nothing else');
+  assert.ok(page.headers['content-security-policy'].includes(early), 'the theme is set before the first paint');
 
   // The page as a file to keep: a download, and never the token.
   const file = await call(port, '/board.html');
@@ -357,6 +360,12 @@ test('sessions and checkpoints over the API, and what it refuses', async (t) => 
   const detail = await call(port, '/api/sessions?id=' + SESSION);
   assert.ok(!detail.body.includes('<script>') && !detail.body.includes(SECRET));
   const kinds = detail.json().timeline.map((e) => e.kind);
+  for (const extra of [{}, { token: 'wrong' }, { token, origin: 'http://evil.example' }]) assert.strictEqual((await call(port, '/api/sessions/log?id=' + SESSION, extra)).status, 403);
+  assert.strictEqual((await call(port, '/api/sessions/log?id=..%2fx', { token })).status, 400);
+  const log = await call(port, '/api/sessions/log?id=' + SESSION, { token });
+  assert.ok(log.status === 200 && !log.body.includes('<script>') && !log.body.includes(SECRET), log.body);
+  assert.deepStrictEqual(log.json().entries.map((e) => [e.kind, e.tool, e.file]), [['prompt', undefined, undefined], ['tool', 'Edit', 'app.js']]);
+  assert.match((await call(port, '/api/sessions/log?id=eeeeffff', { token })).json().reason, /not on this machine/);
   for (const kind of ['start', 'prompt', 'plan', 'push', 'pop', 'checkpoint', 'rollback']) assert.ok(kinds.includes(kind), kind);
   assert.deepStrictEqual(detail.json().files, ['app.js']);
   assert.ok(detail.json().timeline.find((e) => e.kind === 'prompt').title.length <= 160);
@@ -665,4 +674,48 @@ test('the graph route needs the token on reads too, answers per session and refu
   for (const query of ['project=nope', 'session=not-recorded', 'project=' + encodeURIComponent(box.project)]) assert.strictEqual((await ask(query))[0], 404, query);
   for (const query of ['hops=3', 'hops=x', 'budget=59', 'budget=1801', 'budget=1.5', 'types=file,boom', 'session=../x', 'q=' + 'a'.repeat(301)]) assert.strictEqual((await ask(query))[0], 400, query);
   assert.deepStrictEqual([(await ask('budget=60'))[0], (await ask('budget=1800'))[0]], [200, 200]);
+});
+
+test('the graph route offers every project with a recorded session and builds a missing graph from its files and notes', async (t) => {
+  const history = require('../hooks/bandana-sessions');
+  const mem = require('../hooks/bandana-mem');
+  const records = path.join(history.dataDir(), 'sessions');
+  const root = path.join(box.root, 'older');
+  const base = mem.storeBase(root);
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  fs.writeFileSync(path.join(root, 'a.js'), "const { b } = require('./b')\n");
+  fs.writeFileSync(path.join(root, 'b.js'), 'function b() {}\n');
+  // Notes from before the graph existed, as the Stop hook wrote them.
+  fs.writeFileSync(base + '.jsonl', [{ op: 'node', id: 1, type: 'session', label: 'session older-se', metadata: { session_id: 'older-session-1' }, created_at: 1 },
+    { op: 'node', id: 2, type: 'command', label: 'node only-in-older.js', metadata: {}, created_at: 2 }, { op: 'edge', source_id: 1, target_id: 2, relation: 'ran', weight: 1, created_at: 3 }].map((l) => JSON.stringify(l) + '\n').join(''));
+  fs.mkdirSync(records, { recursive: true });
+  const record = (session, folder) => fs.writeFileSync(path.join(records, session + '.json'), JSON.stringify({ session, project: 'x', root: folder, startedAt: 1, transcript: '' }));
+  record('older-session-1', root); record('older-session-2', root); record('gone-session-1', path.join(box.root, 'gone'));
+  t.after(() => ['older-session-1', 'older-session-2', 'gone-session-1'].forEach((id) => fs.rmSync(path.join(records, id + '.json'), { force: true })));
+  const running = await server.start();
+  t.after(() => running.close());
+  const token = /window\.BANDANA_API_TOKEN="([0-9a-f]+)"/.exec((await get(running.port, '/')).body)[1];
+  const ask = async (query) => JSON.parse((await call(running.port, '/api/kg?' + query, { token })).body);
+
+  // Built because it is the latest one, and still the one that is shown once building has changed its dates.
+  const picker = await ask('');
+  assert.deepStrictEqual([picker.nodes, picker.projects.find((p) => p.name === 'older').sessions, picker.projects.find((p) => p.name === 'older').indexed, fs.existsSync(base + '.kg.jsonl')], [undefined, 2, false, false], 'the list builds and ranks nothing');
+  const opened = await ask('session=all&hops=2');
+  assert.deepStrictEqual([opened.projects.find((p) => p.key === opened.project).name, opened.nodes.some((n) => n.path === 'a.js')], ['older', true]);
+  const listed = opened.projects;
+  assert.ok(listed.some((p) => p.name === 'older') && !listed.some((p) => p.name === 'gone'), JSON.stringify(listed));
+  assert.ok(!JSON.stringify(listed).includes('older/') && listed.every((p) => Object.keys(p).join() === 'key,name,indexed,nodes,edges,files,symbols,fixes,sessions,lastSeenTs'), 'no folder is sent');
+  const older = listed.find((p) => p.name === 'older');
+  assert.ok(older.files >= 2 && older.edges >= 1, 'counted by kind for the picker: ' + JSON.stringify(older));
+  const key = older.key;
+  const [whole] = await Promise.all([ask('session=all&hops=2&project=' + key), ask('session=all&project=' + key)]);
+  assert.ok(whole.edges.some((e) => e.id === 'file:a.js|imports|file:b.js'), 'its files were read');
+  assert.ok(whole.nodes.some((n) => n.label === 'node only-in-older.js'), 'its own notes were copied');
+  assert.deepStrictEqual(whole.availableSessions.map((s) => s.id), ['older-session-1']);
+  const touched = await ask('session=all&hops=0&project=' + key);
+  assert.deepStrictEqual(touched.nodes.map((n) => n.type).sort(), ['command', 'session'], 'only what sessions touched');
+  assert.strictEqual((await ask('session=older-session-1')).project, key);
+  const idle = await ask('session=older-session-2');
+  assert.deepStrictEqual([idle.project, idle.session, idle.noSession], [key, 'all', true]);
 });

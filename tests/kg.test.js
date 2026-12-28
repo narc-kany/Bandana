@@ -32,6 +32,8 @@ const cli = (b, ...args) => {
   assert.equal(ran.status, 0, ran.stderr);
   return ran.stdout;
 };
+// A folder as Git Bash spells it.
+const shell = (dir) => dir.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (all, drive) => '/' + drive.toLowerCase());
 // The graph as a reader in that sandbox sees it.
 const graphOf = (b) => JSON.parse(node(b, ['-e', 'const kg=require(' + JSON.stringify(path.join(HOOKS, 'bandana-kg.js')) +
   ');process.stdout.write(JSON.stringify(kg.withGraph((g)=>({backend:g.backend,nodes:[...g.nodes.values()],edges:[...g.edges.values()]}))||{nodes:[],edges:[]}))']).stdout);
@@ -61,6 +63,28 @@ for (const backend of BACKENDS) {
     assert.equal(g.nodes.filter((n) => n.type === 'recap_step').length, 0);
     assert.match(cli(b, 'slice', '--query', 'add is not a function'), /error, resolved .*add is not a function.*fixed_by -> src\/a\.js/);
     assert.match(cli(b, 'stats'), new RegExp('nodes, \\d+ edges \\(' + backend + '\\)'));
+  });
+
+  test('noisy commands from before are merged or removed, and nothing else is lost (' + backend + ')', () => {
+    const b = box(backend);
+    write(b.project, { 'src/a.js': 'export function add() {}\n' });
+    edit(b, 'src/a.js');
+    const at = shell(b.project);
+    const script = (body) => JSON.parse(node(b, ['-e', 'const kg=require(' + JSON.stringify(path.join(HOOKS, 'bandana-kg.js')) + ');console.log(JSON.stringify(kg.withGraph((g)=>{' + body + '})))']).stdout);
+    // Written the way the first version wrote them: the typed text on one line, once per spelling.
+    const before = script('const sess=kg.sessionId("sess-1");const put=(text,n)=>{const id=kg.commandId(text);for(let i=0;i<n;i++)g.upsertNode({id,type:"command",label:text,summary:text,sessionId:"sess-1"});g.upsertEdge({from:sess,to:id,rel:"ran",weight:1,sessionId:"sess-1"});return id};' +
+      'const at=' + JSON.stringify(at) + ';put("cd "+at+" && npm test",3);put("cd "+at+" npm test",2);put("cat src/a.js",1);const bad=put("cd "+at+"/nowhere",1);' +
+      'for(const [id,type,label] of [["err:kept","error","no such folder"],["chk:kept","checkpoint","before the change"],["dec:kept","decision","no mutex"],["fix:kept","fix","use add"]])g.upsertNode({id,type,label,status:"open"});' +
+      'g.upsertEdge({from:bad,to:"err:kept",rel:"failed_with",weight:1,sessionId:"sess-1"});return g.nodes.size');
+    assert.ok(before >= 10);
+    assert.match(cli(b, 'prune-noise'), /3/);
+    const g = graphOf(b);
+    assert.deepEqual(g.nodes.filter((n) => n.type === 'command').map((n) => [n.label, n.hitCount]).sort(), [['cat src/a.js', 1], ['npm test', 5]]);
+    for (const id of ['err:kept', 'chk:kept', 'dec:kept', 'fix:kept', 'file:src/a.js']) assert.ok(g.nodes.some((n) => n.id === id), id);
+    assert.ok(has(g, /^sess:/, 'failed_with', /^err:kept$/), 'the error of a removed command hangs on its session');
+    assert.ok(g.edges.every((e) => g.nodes.some((n) => n.id === e.from) && g.nodes.some((n) => n.id === e.to)));
+    assert.match(cli(b, 'prune-noise'), /\b0\b|[Nn]o /);
+    assert.deepEqual(graphOf(b).nodes.length, g.nodes.length);
   });
 
   test('condense drops expired history with its edges and keeps what still counts (' + backend + ')', () => {
@@ -281,4 +305,93 @@ test('a view over its limit counts what it left out and never sends an edge with
     assert.deepEqual([seen.nodes.length, seen.truncatedCount, seen.stats.nodes], [400, 51, 451], asked);
     assert.ok(seen.edges.length && seen.edges.every((e) => ids.has(e.from) && ids.has(e.to)), asked);
   }
+});
+
+test('the project view draws every kind, however many commands there are', () => {
+  const g = memory();
+  g.batch(() => {
+    g.upsertNode({ id: 'sess:s', type: 'session', label: 's', sessionId: 's' });
+    for (let i = 0; i < 500; i++) { g.upsertNode({ id: 'cmd:' + i, type: 'command', label: 'c' + i }); g.upsertEdge({ from: 'sess:s', rel: 'ran', to: 'cmd:' + i }); }
+    for (let i = 0; i < 20; i++) g.upsertNode({ id: 'file:f' + i, type: 'file', label: 'f' + i, hit: false });
+    g.upsertEdge({ from: 'file:f7', rel: 'imports', to: 'file:f3' });
+  });
+  const seen = kg.view(g, { session: 'all', hops: 2 });
+  assert.deepEqual([seen.nodes.length, seen.truncatedCount], [400, 121]);
+  assert.equal(seen.nodes.slice(0, 80).filter((n) => n.type === 'file').length, 20);
+  assert.deepEqual(seen.nodes.filter((n) => n.type === 'file').slice(0, 2).map((n) => n.id).sort(), ['file:f3', 'file:f7'], 'connected files first');
+  assert.equal(new Set(seen.nodes.map((n) => n.id)).size, 400);
+});
+
+test('a graph copies the notes of its own project only, and an idle session does not replace the saved picture', () => {
+  const mem = require('../hooks/bandana-mem');
+  const other = path.join(own.root, 'other-project');
+  const notes = (base, command) => write(path.dirname(base), { [path.basename(base) + '.jsonl']: [
+    { op: 'node', id: 1, type: 'session', label: 'session noted', metadata: { session_id: 'noted-1' }, created_at: 1 }, { op: 'node', id: 2, type: 'command', label: command, metadata: {}, created_at: 2 },
+    { op: 'edge', source_id: 1, target_id: 2, relation: 'ran', weight: 1, created_at: 3 }].map((l) => JSON.stringify(l) + '\n').join('') });
+  write(other, { 'a.js': 'x\n' });
+  const base = mem.storeBase(other);
+  notes(mem.storeBase(), 'echo mine'); notes(base, 'echo theirs');
+  kg.record({ s: 'live-1', k: 'read', f: 'a.js' }, base);
+  const labels = kg.withGraph((g) => [...g.nodes.values()].map((n) => n.label), { base, root: other });
+  assert.ok(labels.includes('echo theirs') && labels.includes('a.js') && !labels.includes('echo mine'), labels.join());
+
+  kg.withGraph((g) => {
+    g.upsertNode({ id: kg.sessionId('idle-1'), type: 'session', label: 'session idle-1', sessionId: 'idle-1' });
+    kg.saveSnapshot(g, 'idle-1');
+  }, { base, root: other });
+  assert.equal(JSON.parse(fs.readFileSync(kg.snapshotFile(), 'utf8')).session, 'live-1');
+});
+
+test('a command loses its change of folder and its local paths, and one that only moves around is nothing', () => {
+  const root = own.project;
+  const at = shell(root);
+  const cases = [
+    ['cd ' + at, ''], ['cd ' + root, ''], ['cd "' + root + '" && ls -la', ''], ['cd ..', ''], ['pwd', ''], ['Set-Location ' + root + '; Get-ChildItem', ''], ['ls src', ''],
+    ['cd ' + at + ' && npm test', 'npm test'], ['cd "' + root + '"; npm test', 'npm test'], ['cd ' + at + '\nnpm test', 'npm test'], ['cd ' + at + ' || exit 1; npm test', 'npm test'], ['Set-Location -Path "' + root + '"; npm test', 'npm test'],
+    ['cd ' + at + '/packages/a && npm test', '[in packages/a] npm test'], ['cd ' + at + ' && cd packages/b && npm test', '[in packages/b] npm test'],
+    ['node ' + at + '/src/a.js', 'node src/a.js'], ['ls src | wc -l', 'ls src | wc -l'], ['cdk deploy', 'cdk deploy'], ['npm test && cd ..', 'npm test && cd ..'],
+    ['S=x; cd ' + at + '; npm test', 'S=x; npm test'], ['S=x\ncd "' + root + '"\nnpm test', 'S=x\nnpm test'], ['S=x; cd ' + at + '/web; npm test', 'S=x; cd web; npm test'],
+    ['cat ' + at + '-other/x.js', 'cat ' + at + '-other/x.js'],
+  ];
+  for (const [typed, kept] of cases) assert.equal(kg.commandOf(typed, root), kept, typed);
+});
+
+test('with no dashboard running, cd noise makes no node, repeats count once, and edited or read files bring symbols and imports', () => {
+  const b = box();
+  const at = shell(b.project);
+  write(b.project, {
+    'src/a.js': "import { sum } from './b'\nexport function add(x) { return sum(x) }\n", 'src/b.ts': 'export function sum(x: number) { return x }\n',
+    'py/app.py': 'from py.util import load\n\ndef start():\n    return load()\n', 'py/util.py': 'def load():\n    return 1\n', 'src/seen.js': 'export function seen() {}\n',
+  });
+  for (let i = 0; i < 20; i++) tool(b, 'Bash', { command: 'cd ' + at + ' && npm test' });
+  for (const command of ['cd ' + at, 'cd src', 'pwd', 'cd ' + at + ' && ls']) tool(b, 'Bash', { command });
+  tool(b, 'Bash', { command: 'cd ' + at + '/nowhere' }, { error: 'Exit code 1\nbash: cd: nowhere: No such file or directory' });
+  tool(b, 'Bash', { command: 'cd ' + at + ' && sed -n 1,20p ' + at + '/src/seen.js' });
+  for (const file of ['src/a.js', 'src/b.ts', 'py/app.py', 'py/util.py']) edit(b, file);
+  const g = graphOf(b);
+  const commands = g.nodes.filter((n) => n.type === 'command').map((n) => [n.label, n.hitCount]).sort();
+  assert.deepEqual(commands, [['npm test', 20], ['sed -n 1,20p src/seen.js', 1]]);
+  assert.ok(!JSON.stringify(g.nodes).includes(path.basename(b.project) + '/'), 'no absolute path');
+  assert.ok(g.nodes.some((n) => n.type === 'error' && /No such file/.test(n.label)), 'a failed cd keeps its error');
+  assert.ok(has(g, /^sess:/, 'failed_with', /^err:/), JSON.stringify(g.edges.filter((e) => /err:/.test(e.to))));
+  assert.ok(has(g, /^sess:/, 'read', /^file:src\/seen\.js$/));
+  for (const name of ['add', 'sum', 'start', 'load', 'seen']) assert.ok(g.nodes.some((n) => n.type === 'symbol' && n.id.endsWith(':' + name)), name);
+  assert.ok(has(g, /a\.js$/, 'imports', /b\.ts$/) && has(g, /app\.py$/, 'imports', /util\.py$/));
+  assert.match(cli(b, 'slice', '--file', 'src/a.js'), /imports -> src\/b\.ts/);
+  assert.ok(!fs.existsSync(path.join(b.configDir, 'band', 'analytics-server.json')), 'no dashboard ran');
+});
+
+test('indexing a graph leaves the memory state on show alone', () => {
+  const b = box();
+  write(b.project, { 'a.js': 'x\n' });
+  const state = path.join(b.env.XDG_CONFIG_HOME, 'bandana', 'band', 'state.json');
+  fs.mkdirSync(path.dirname(state), { recursive: true });
+  fs.writeFileSync(state, '{"goal":"another project"}');
+  cli(b, 'rebuild-static');
+  assert.equal(fs.readFileSync(state, 'utf8'), '{"goal":"another project"}');
+});
+
+test('only a command that runs tests, a build or a linter is a key command', () => {
+  for (const text of ['npm test', '[in web] npm run build', 'node --test tests/a.test.js', 'FOO=1 pytest -q', 'cargo test', 'make']) assert.ok(kg.isKeyCommand(text), text);
+  for (const text of ['git status', 'grep -n test src/a.js', 'echo npm test', 'cat build.log', 'npm install']) assert.ok(!kg.isKeyCommand(text), text);
 });

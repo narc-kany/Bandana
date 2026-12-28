@@ -138,13 +138,25 @@ export const GIT = String.raw`(function () {
 
   // The strip's address names a view, and the server knows the project it came from. That one stays on show until
   // the person picks another session than the one the page opened with.
-  var fromStrip = tab === 'pipeline', opened = ''
+  var fromStrip = tab === 'pipeline', opened = '', asked = 0, pending = false, stale = true, shownFor
+  function loading() { return add(el('div'), note('Loading…', 'none'), B.skeleton(3)) }
   function load() {
-    var session = B.picked()
+    var session = B.picked(), mine = ++asked
     if (session && !opened) opened = session
     if (session && session !== opened) fromStrip = false
+    // Until the server names this session's repository, nothing of the last one stays on screen or can be pressed.
+    if (stale || session !== shownFor) {
+      shownFor = session; stale = false; pending = true; draw++
+      ;['g-head', 'g-body'].forEach(function (id) { byId(id).textContent = ''; byId(id).append(loading()) })
+      renderTabs()
+    }
     return api('projects' + (session ? '?session=' + encodeURIComponent(session) : '')).then(function (r) {
-      if (!r.ok) return say(r.error, true)
+      if (mine !== asked) return
+      pending = false
+      if (!r.ok) {
+        stale = true; byId('g-head').textContent = ''; byId('g-body').textContent = ''
+        return say(r.error, true)
+      }
       projects = r.projects
       project = (fromStrip && r.pipeline) || r.current || (projects.some(function (p) { return p.id === project }) ? project : projects[0] && projects[0].id) || ''
       return refresh()
@@ -152,6 +164,8 @@ export const GIT = String.raw`(function () {
   }
 
   function refresh(keepMessage) {
+    if (pending) { renderTabs(); return Promise.resolve() }
+    if (stale) return load()
     var mine = ++draw
     if (keepMessage !== true) say('')
     renderTabs()
@@ -181,7 +195,7 @@ export const GIT = String.raw`(function () {
       var b = el('button', t[0] === tab ? 'on' : '', t[1] + (count ? ' (' + count + ')' : ''))
       b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t[0] === tab))
       // The other tab's rows go at once, so none is clicked while this one loads.
-      b.addEventListener('click', function () { tab = t[0]; byId('g-body').textContent = ''; byId('g-body').append(note('Loading…', 'none')); refresh() })
+      b.addEventListener('click', function () { tab = t[0]; byId('g-body').textContent = ''; byId('g-body').append(loading()); refresh() })
       box.append(b)
     })
   }
@@ -258,7 +272,7 @@ export const GIT = String.raw`(function () {
 
   function showDiff(path, staged) {
     var box = dialog(path, true)
-    box.append(note('Loading…', 'none'))
+    box.append(loading())
     read('diff', '&path=' + encodeURIComponent(path) + (staged ? '&staged=1' : '')).then(function (r) {
       box.textContent = ''
       if (!r.ok) return box.append(note(r.error, 'down'))
@@ -331,7 +345,7 @@ export const GIT = String.raw`(function () {
     var all = info.operation ? null : button('Stage All Safe (' + safe + ')', '', function (b) { stageSafe(b) })
     if (all) { all.disabled = !safe; all.title = 'Every safe file, on this page and the others' }
     add(box, fileList('Staged', info.staged, true), fileList('Changes', open, false, all))
-    if (!info.staged.length && !open.length && !info.operation) box.append(note('Nothing to commit.', 'none'))
+    if (!info.staged.length && !open.length && !info.operation) box.append(B.blank('Nothing to commit.'))
     if (info.operation || (!info.staged.length && !open.length)) return
 
     var form = el('section', 'card pad g-stack')
@@ -379,7 +393,7 @@ export const GIT = String.raw`(function () {
       r.subjects.forEach(function (s) { box.append(el('div', 's-file', s)) })
       var clean = !r.scan.hard.length && !r.scan.soft.length && !r.scan.tooLarge
       add(box, add(el('div', 'g-bar'), el('span', 'sub', 'Secret scan'), pill(clean ? 'clean' : r.scan.hard.length ? 'blocked' : 'needs a look', clean ? 'ok' : r.scan.hard.length ? 'bad' : 'warn')), clean ? null : findings(r.scan))
-      if (!r.commits) return box.append(note('Nothing new to push.', 'none'))
+      if (!r.commits) return box.append(B.blank('Nothing new to push.'))
       if (r.scan.hard.length) return
       var send = function () {
         if (sent) return
@@ -434,7 +448,7 @@ export const GIT = String.raw`(function () {
       if (!r.ok) return box.append(note(r.error, 'down'))
       var c = r.current
       if (!c) {
-        box.append(note('No merge, rebase or cherry-pick is waiting.', 'none'))
+        box.append(B.blank('No merge, rebase or cherry-pick is waiting.'))
         if (r.recent.length) {
           var past = el('section', 'card pad'); past.append(el('h3', '', 'Earlier conflicts'))
           B.pagedList(past, 'git-recent', r.recent, project, function (s) { return add(el('div', 'g-row'), pill(s.status, s.status === 'resolved' ? 'ok' : ''), el('span', '', s.operation + ' · ' + s.files + ' file(s)'), el('span', 'sub', new Date(s.at).toLocaleString())) })
@@ -516,7 +530,7 @@ export const GIT = String.raw`(function () {
     var list = el('section', 'card pad')
     var run = function () {
       filters = { state: state.value, q: q.value.trim(), label: label.value.trim(), assignee: assignee.value.trim() }
-      list.textContent = ''; list.append(note('Loading…', 'none'))
+      list.textContent = ''; list.append(loading())
       readHost('issues', '&state=' + filters.state + '&q=' + encodeURIComponent(filters.q) + '&label=' + encodeURIComponent(filters.label) + '&assignee=' + encodeURIComponent(filters.assignee)).then(function (r) {
         if (mine !== draw) return
         list.textContent = ''
@@ -524,7 +538,7 @@ export const GIT = String.raw`(function () {
         // GitHub's list takes no search words, so they are matched here too.
         var wanted = filters.q.toLowerCase()
         var rows = r.issues.filter(function (i) { return !wanted || (i.title + ' #' + i.number).toLowerCase().indexOf(wanted) >= 0 })
-        if (!rows.length) list.append(note('No issues match.', 'none'))
+        if (!rows.length) list.append(B.blank('No issues match.'))
         // The host sends its newest 50, so the count is of those.
         B.pagedList(list, 'git-issues', rows, project + JSON.stringify(filters), function (i) {
           var row = el('div', 'g-row'), name = el('button', 'g-name', '#' + i.number + '  ' + i.title); name.type = 'button'
@@ -547,7 +561,7 @@ export const GIT = String.raw`(function () {
 
   function openIssue(number) {
     var box = dialog('Issue #' + number, true)
-    box.append(note('Loading…', 'none'))
+    box.append(loading())
     read('issues/' + number).then(function (r) {
       box.textContent = ''
       if (!r.ok) return needs(box, r)
@@ -653,13 +667,13 @@ export const GIT = String.raw`(function () {
     var pager = B.createPaginator('git-pipelines')
     var top = el('div', 'g-bar'), picks = el('div', 'g-stack grow'), view = el('div')
     add(box, add(top, picks, button('+ New Task-to-PR', 'primary', function () { openComposer('') })), view)
-    view.append(note('Loading…', 'none'))
+    view.append(loading())
     read('pipelines', '&page=' + pager.page).then(function (r) {
       if (mine !== draw) return
       if (!r.ok || !r.total) view.textContent = ''
       if (!r.ok) return view.append(note(r.error, 'down'))
       pager.page = r.page; pager.total = r.total
-      if (!r.total) return view.append(note('No pipeline yet. Start one from a task here, or from an issue under Issues.', 'none'))
+      if (!r.total) return view.append(B.blank('No pipeline yet. Start one from a task here, or from an issue under Issues.', ['New Task-to-PR', function () { openComposer('') }]))
       var here = r.pipelines.some(function (p) { return p.id === shownPipeline })
       if (!here) shownPipeline = r.pipelines[0].id
       picks.append(B.pipelinePicks(r.pipelines, shownPipeline, function (id) { shownPipeline = id; renderBody(++draw) }))
@@ -779,7 +793,7 @@ export const GIT = String.raw`(function () {
   // ---- history and pull requests ----
 
   function history(box, mine) {
-    var pulls = el('section', 'card pad'), commits = el('section', 'card pad'), wait = note('Loading…', 'none')
+    var pulls = el('section', 'card pad'), commits = el('section', 'card pad'), wait = loading()
     var shown = select('Pull request state', [['open', 'Open'], ['closed', 'Closed'], ['all', 'All']], pullState)
     shown.addEventListener('change', function () { pullState = shown.value; refresh() })
     add(pulls, add(el('div', 'card-head'), el('h3', '', 'Pull requests'), add(el('div', 'g-bar'), shown, button('+ New pull request', 'primary', function () { openPull() }))), wait)
@@ -789,7 +803,7 @@ export const GIT = String.raw`(function () {
       if (mine !== draw) return
       wait.remove()
       if (!r.ok) return needs(pulls, r)
-      if (!r.pulls.length) pulls.append(note('No pull requests here.', 'none'))
+      if (!r.pulls.length) pulls.append(B.blank('No pull requests here.'))
       B.pagedList(pulls, 'git-pulls', r.pulls, project + pullState, function (p) {
         var row = el('div', 'g-row'), checks = el('span', 'g-bar')
         add(row, pill(p.merged ? 'merged' : p.draft ? 'draft' : p.state, p.state === 'open' && !p.draft ? 'ok' : ''), el('span', 'g-name', '#' + p.number + '  ' + p.title + '  (' + p.head + ' → ' + p.base + ')'), checks,
@@ -808,19 +822,19 @@ export const GIT = String.raw`(function () {
     read('log').then(function (r) {
       if (mine !== draw) return
       if (!r.ok) return commits.append(note(r.error, 'down'))
-      if (!r.commits.length) commits.append(note('No commits yet.', 'none'))
+      if (!r.commits.length) commits.append(B.blank('No commits yet.'))
       B.pagedList(commits, 'git-commits', r.commits, project, function (c) {
         var row = el('div', 'g-row'), name = el('button', 'g-name', c.subject); name.type = 'button'
         name.addEventListener('click', function () {
           var view = dialog(c.short + ' · ' + c.subject, true)
-          view.append(note('Loading…', 'none'))
+          view.append(loading())
           read('commit/' + c.sha).then(function (out) {
             view.textContent = ''
             if (!out.ok) return view.append(note(out.error, 'down'))
             add(view, patchView(out.text), out.cut ? note('Cut short.') : null)
           })
         })
-        add(row, el('code', '', c.short), name, el('span', 'sub', c.author + ' · ' + new Date(c.ts).toLocaleString()), link(c.url, 'Open'))
+        add(row, B.copyBadge(c.short, c.sha, 'commit SHA'), name, el('span', 'sub', c.author + ' · ' + new Date(c.ts).toLocaleString()), link(c.url, 'Open'))
         return row
       }, r.commits.length >= 40 ? '(newest 40)' : '')
     })

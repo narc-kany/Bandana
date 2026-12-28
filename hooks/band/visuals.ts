@@ -11,6 +11,40 @@ export const VISUALS = String.raw`var Visuals = (function () {
   function svg(w, h, cls, label, kids) { return ['svg', { viewBox: '0 0 ' + f1(w) + ' ' + f1(h), 'class': cls, role: 'img', 'aria-label': label }].concat(kids) }
   function text(x, y, anchor, cls, value) { return ['text', { x: f1(x), y: f1(y), 'text-anchor': anchor, 'class': cls }, String(value)] }
 
+  // ---- the figures of the KPI cards ----
+
+  // Change against the window before it. Nothing to compare with is said, never shown as 0% or 100%.
+  // good: 1 when more is better, -1 when less is, 0 when neither. points: both are shares, so the change is in points.
+  function trend(now, before, good, points) {
+    if (!num(now) || !num(before)) return { text: 'no prior period', tone: '' }
+    if (!points && before === 0) return now === 0 ? { text: '\u2192 no change', tone: '' } : { text: '\u25B2 from 0', tone: good > 0 ? 'ok' : good < 0 ? 'bad' : '' }
+    var by = points ? (now - before) * 100 : (now - before) / before * 100, size = Math.round(Math.abs(by) * 10) / 10
+    if (size < .1) return { text: '\u2192 no change', tone: '' }
+    return { text: (by > 0 ? '\u25B2 ' : '\u25BC ') + (size >= 1000 ? '>999' : size >= 10 ? Math.round(size) : size) + (points ? ' pts' : '%'), tone: !good ? '' : by > 0 === good > 0 ? 'ok' : 'bad' }
+  }
+  // Session rows added up. A share is null while nothing was recorded for it, so the page can say so.
+  function totals(rows) {
+    var t = { sessions: rows.length, priced: 0, cost: 0, minutes: 0, turns: 0, saved: 0, before: 0, after: 0, loops: 0, tracked: 0, checkpoints: 0, measured: 0, cold: 0, replies: 0, edited: 0, secrets: 0, destructive: 0, reads: 0,
+      tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, spend: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, saved: 0 } }
+    rows.forEach(function (r) {
+      if (r.cost !== null) { t.priced++; t.cost += r.cost }
+      t.minutes += r.minutes; t.turns += r.turns; t.saved += r.shrunk || 0; t.checkpoints += r.checkpoints || 0
+      if (num(r.loops)) { t.tracked++; t.loops += r.loops }
+      Object.keys(r.kinds || {}).forEach(function (k) { t.before += Number(r.kinds[k].before) || 0; t.after += Number(r.kinds[k].after) || 0 })
+      var u = r.usage
+      if (!u) return
+      t.measured++; t.cold += u.cold; t.replies += u.replies; t.edited += u.edited; t.secrets += u.guard.secrets; t.destructive += u.guard.destructive; t.reads += u.guard.reads
+      Object.keys(t.tokens).forEach(function (k) { t.tokens[k] += u.tokens[k] })
+      Object.keys(t.spend).forEach(function (k) { t.spend[k] += u.cost[k] })
+    })
+    var asked = t.tokens.input + t.tokens.cacheWrite + t.tokens.cacheRead, cached = t.tokens.cacheWrite + t.tokens.cacheRead
+    t.hit = asked ? t.tokens.cacheRead / asked : null
+    t.stable = cached ? t.tokens.cacheRead / cached : null
+    t.cut = t.before ? 1 - t.after / t.before : null
+    t.blocked = t.secrets + t.destructive + t.loops
+    return t
+  }
+
   // ---- statistics ----
 
   // Over the pairs where both numbers exist; null when fewer than 3 pairs or one side never changes.
@@ -141,26 +175,29 @@ export const VISUALS = String.raw`var Visuals = (function () {
     return out.join(' ')
   }
   function level(value, max) { return value > 0 && max > 0 ? Math.min(5, Math.max(1, Math.ceil(value / max * 5))) : 0 }
-  // days: oldest first, {key: 'YYYY-MM-DD', value, tip}. A column per week, a row per weekday.
-  function honeycomb(days, picked) {
-    var r = 15, w = Math.sqrt(3) * r, left = 40, top = r + 20
+  // days: oldest first, {key: 'YYYY-MM-DD', value, tip}. A column per week, a row per weekday, sized to fill the width.
+  function honeycomb(days, picked, width) {
     var firstDow = days.length ? new Date(days[0].key + 'T12:00').getDay() : 0, max = Math.max.apply(null, days.map(function (d) { return d.value }).concat([0]))
     var cols = Math.ceil((days.length + firstDow) / 7), kids = [], month = '', lastHead = -3
+    var left = 34, r = Math.max(8, Math.min(26, ((width || 330) - left - 2) / (cols + .5) / Math.sqrt(3))), w = Math.sqrt(3) * r, top = 18 + r
     days.forEach(function (d, i) {
       var pos = i + firstDow, row = pos % 7, col = Math.floor(pos / 7)
-      var cx = left + col * w + (row % 2 ? w / 2 : 0), cy = top + row * r * 1.5
+      var cx = left + w / 2 + col * w + (row % 2 ? w / 2 : 0), cy = top + row * r * 1.5
       var m = MONTHS[+d.key.slice(5, 7) - 1]
-      if (m !== month && col - lastHead >= 3) { kids.push(text(left + col * w - r / 2, 11, 'start', 'day', m)); lastHead = col }
+      if (m !== month && col - lastHead >= 3) { kids.push(text(left + col * w, 11, 'start', 'day', m)); lastHead = col }
       month = m
       var cls = 'hex h' + level(d.value, max) + (i === days.length - 1 ? ' today' : '') + (d.key === picked ? ' picked' : '')
-      kids.push(['polygon', { points: hexPoints(cx, cy, r - 1.6), 'class': cls, 'data-day': d.key, 'data-tip': d.tip, tabindex: 0, 'aria-label': d.tip }])
+      kids.push(['polygon', { points: hexPoints(cx, cy, r * .93), 'class': cls, 'data-day': d.key, 'data-tip': d.tip, tabindex: 0, 'aria-label': d.tip }])
     })
     ;['Mon', 'Wed', 'Fri'].forEach(function (name, i) { kids.push(text(0, top + (1 + 2 * i) * r * 1.5 + 4, 'start', 'day', name)) })
-    var right = left + cols * w + w / 2, ly = top + 6 * r * 1.5 + r + 14, end = right - 40
-    kids.push(text(end - 5 * 14 - 10, ly + 4, 'end', 'day', 'Less'))
-    for (var s = 0; s <= 5; s++) kids.push(['polygon', { points: hexPoints(end - (5 - s) * 14, ly, 6), 'class': 'hex-key h' + s }])
-    kids.push(text(right, ly + 4, 'end', 'day', 'More'))
-    return svg(right + 2, ly + 10, 'honey', 'Activity per day, last ' + days.length + ' days', kids)
+    var W = Math.ceil(left + (cols + .5) * w + 2), tree = svg(W, Math.ceil(top + 10 * r + 2), 'honey', 'Activity per day, last ' + days.length + ' days', kids)
+    tree[1].style = 'max-width:' + W + 'px'
+    return tree
+  }
+  function heatKey() {
+    var kids = [text(0, 12, 'start', 'day', 'Less'), text(150, 12, 'end', 'day', 'More')]
+    for (var s = 0; s <= 5; s++) kids.push(['polygon', { points: hexPoints(42 + s * 13, 8, 6.5), 'class': 'hex-key h' + s }])
+    return svg(150, 16, 'heat-key', 'Colour scale, less to more', kids)
   }
 
   // ---- waterfall ----
@@ -231,46 +268,44 @@ export const VISUALS = String.raw`var Visuals = (function () {
 
   // ---- bubble matrices ----
 
-  // A matrix fills its pane, up to half as large again, and scrolls once its cells would be too small to hit.
-  function fitted(w, h, label, kids) { var t = svg(w, h, 'matrix', label, kids); t[1].style = 'min-width:' + Math.round(w * .72) + 'px;max-width:' + Math.round(w * 1.5) + 'px'; return t }
+  // A matrix is drawn at its own size at most, and scrolls once its cells would be too small to hit.
+  function fitted(w, h, label, kids) { var t = svg(w, h, 'matrix', label, kids); t[1].style = 'min-width:' + Math.round(w * .72) + 'px;max-width:' + Math.round(w) + 'px'; return t }
+  // n is the longer side of the matrix.
+  function cellSize(n) { return n <= 5 ? 38 : Math.max(26, Math.min(30, Math.floor(286 / n))) }
   // fields: [key, label]. Cells without 3 complete pairs, or with no variance, stay empty.
   function correlogram(rows, fields, pair) {
-    var n = fields.length, cell = 46, left = 96, top = 74, side = 76, W = left + n * cell + side, H = top + n * cell + 8, kids = [], cells = []
+    var n = fields.length, cell = cellSize(n), left = 68, top = 56, W = left + n * cell + 26, H = top + n * cell + 4, kids = [], cells = []
     var column = fields.map(function (f) { return rows.map(function (r) { return r[f[0]] }) })
     fields.forEach(function (f, i) {
       kids.push(text(left - 8, top + i * cell + cell / 2 + 4, 'end', 'axis', f[1]))
       var x = left + i * cell + cell / 2
-      kids.push(['text', { x: x, y: top - 8, 'class': 'axis', transform: 'rotate(-45 ' + x + ' ' + (top - 8) + ')' }, f[1]])
+      kids.push(['text', { x: x, y: top - 8, 'class': 'axis', transform: 'rotate(-50 ' + x + ' ' + (top - 8) + ')' }, f[1]])
     })
     for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
       var cx = left + j * cell + cell / 2, cy = top + i * cell + cell / 2, p = pearson(column[i], column[j])
       kids.push(['rect', { x: left + j * cell, y: top + i * cell, width: cell, height: cell, 'class': 'cell' }])
       if (p.r === null) continue
       cells.push({ i: i, j: j, r: p.r, n: p.n })
-      kids.push(['circle', { cx: cx, cy: cy, r: f1(radius(Math.abs(p.r), cell / 2 - 4)), fill: diverge(p.r), 'class': 'bubble' + (pair && pair[0] === fields[j][0] && pair[1] === fields[i][0] ? ' picked' : ''), 'data-x': fields[j][0], 'data-y': fields[i][0], tabindex: 0,
+      kids.push(['circle', { cx: cx, cy: cy, r: f1(radius(Math.abs(p.r), cell / 2 - 3)), fill: diverge(p.r), 'class': 'bubble' + (pair && pair[0] === fields[j][0] && pair[1] === fields[i][0] ? ' picked' : ''), 'data-x': fields[j][0], 'data-y': fields[i][0], tabindex: 0,
         'data-tip': fields[i][1] + ' \u00d7 ' + fields[j][1] + ': r = ' + p.r.toFixed(2) + ' (n = ' + p.n + ')' }])
     }
-    // Two keys: the colour ramp, then the size of |r|.
-    var kx = left + n * cell + 14
-    kids.push(text(kx, top + 4, 'start', 'axis', 'r'))
-    ;[.8, .4, 0, -.4, -.8].forEach(function (v, k) {
-      kids.push(['rect', { x: kx, y: top + 12 + k * 18, width: 14, height: 18, fill: diverge(v) }])
-      kids.push(text(kx + 20, top + 25 + k * 18, 'start', 'axis', v.toFixed(1)))
-    })
-    kids.push(text(kx, top + 126, 'start', 'axis', '|r|'))
-    ;[.15, .4, .65, .9].forEach(function (v, k) {
-      kids.push(['circle', { cx: kx + 16, cy: top + 148 + k * 40, r: f1(radius(v, cell / 2 - 4)), 'class': 'size-key' }])
-      kids.push(text(kx + 38, top + 152 + k * 40, 'start', 'axis', v.toFixed(2)))
-    })
-    return { tree: fitted(W, Math.max(H, top + 300), 'Correlation matrix', kids), cells: cells }
+    return { tree: fitted(W, H, 'Correlation matrix', kids), cells: cells }
+  }
+  // Two keys on one line: the colour of r, then the size of |r|.
+  function scale() {
+    var kids = [text(0, 13, 'start', 'axis', 'r'), text(14, 13, 'start', 'axis', '\u22121')]
+    ;[-1, -.5, 0, .5, 1].forEach(function (r, k) { kids.push(['rect', { x: 32 + k * 18, y: 4, width: 18, height: 11, fill: diverge(r) }]) })
+    kids.push(text(127, 13, 'start', 'axis', '+1'), text(170, 13, 'start', 'axis', '|r|'))
+    ;[.2, .6, 1].forEach(function (r, k) { kids.push(['circle', { cx: 196 + k * 38, cy: 10, r: f1(radius(r, 8)), 'class': 'size-key' }], text(207 + k * 38, 13, 'start', 'axis', r === 1 ? '1' : r.toFixed(1))) })
+    return svg(300, 20, 'corr-key matrix', 'Colour shows r, size shows its strength', kids)
   }
   // Groups down, metrics across; each column is scaled to its own largest value. values[group][metric] may be null.
   function intensity(groups, fields, values, format) {
-    var cell = 46, left = 128, top = 78, W = left + fields.length * cell + 30, H = top + groups.length * cell + 8, kids = []
+    var cell = cellSize(Math.max(fields.length, groups.length)), left = 116, top = 58, W = left + fields.length * cell + 34, H = top + groups.length * cell + 8, kids = []
     var most = fields.map(function (_, j) { return Math.max.apply(null, values.map(function (row) { return num(row[j]) ? row[j] : 0 }).concat([0])) })
     fields.forEach(function (f, j) {
       var x = left + j * cell + cell / 2
-      kids.push(['text', { x: x, y: top - 8, 'class': 'axis', transform: 'rotate(-45 ' + x + ' ' + (top - 8) + ')' }, f[1]])
+      kids.push(['text', { x: x, y: top - 8, 'class': 'axis', transform: 'rotate(-50 ' + x + ' ' + (top - 8) + ')' }, f[1]])
     })
     groups.forEach(function (g, i) {
       kids.push(text(left - 8, top + i * cell + cell / 2 + 4, 'end', 'axis', cut(g, 18)))
@@ -279,14 +314,14 @@ export const VISUALS = String.raw`var Visuals = (function () {
         kids.push(['rect', { x: left + j * cell, y: top + i * cell, width: cell, height: cell, 'class': 'cell' }])
         if (!num(v) || most[j] <= 0 || v <= 0) return
         var share = v / most[j]
-        kids.push(['circle', { cx: left + j * cell + cell / 2, cy: top + i * cell + cell / 2, r: f1(radius(share, cell / 2 - 4)), fill: diverge(share), 'class': 'bubble', 'data-tip': g + ' \u00b7 ' + f[1] + ': ' + format[f[0]](v) + ' (' + Math.round(share * 100) + '% of the largest)' }])
+        kids.push(['circle', { cx: left + j * cell + cell / 2, cy: top + i * cell + cell / 2, r: f1(radius(share, cell / 2 - 3)), fill: diverge(share), 'class': 'bubble', 'data-tip': g + ' \u00b7 ' + f[1] + ': ' + format[f[0]](v) + ' (' + Math.round(share * 100) + '% of the largest)' }])
       })
     })
     return fitted(W, H, 'Intensity matrix', kids)
   }
   // points: {x, y, tip, fill}. fx and fy write the axis figures; the line is drawn only when there is one.
-  function scatter(points, xLabel, yLabel, fx, fy) {
-    var W = 460, H = 270, left = 58, base = 224, top = 26, right = W - 12, kids = [], line = fit(points)
+  function scatter(points, xLabel, yLabel, fx, fy, width) {
+    var W = Math.max(280, width || 460), H = 256, left = 58, base = 210, top = 26, right = W - 12, kids = [], line = fit(points)
     var maxX = Math.max.apply(null, points.map(function (p) { return p.x }).concat([0])) || 1, maxY = Math.max.apply(null, points.map(function (p) { return p.y }).concat([0])) || 1
     var x = function (v) { return left + 6 + v / maxX * (right - left - 14) }, y = function (v) { return base - 6 - v / maxY * (base - top - 14) }
     ;[0, .5, 1].forEach(function (k) {
@@ -301,5 +336,5 @@ export const VISUALS = String.raw`var Visuals = (function () {
     return svg(W, H, 'plot', yLabel + ' against ' + xLabel, kids)
   }
 
-  return { pearson: pearson, fit: fit, sway: sway, smooth: smooth, heights: heights, wedge: wedge, project: project, callouts: callouts, columns: columns, varying: varying, diverge: diverge, level: level, honeycomb: honeycomb, layout: layout, waterfall: waterfall, costSteps: costSteps, savingSteps: savingSteps, correlogram: correlogram, intensity: intensity, scatter: scatter }
+  return { trend: trend, totals: totals, pearson: pearson, fit: fit, sway: sway, smooth: smooth, heights: heights, wedge: wedge, project: project, callouts: callouts, columns: columns, varying: varying, diverge: diverge, level: level, honeycomb: honeycomb, heatKey: heatKey, layout: layout, waterfall: waterfall, costSteps: costSteps, savingSteps: savingSteps, correlogram: correlogram, scale: scale, intensity: intensity, scatter: scatter }
 })()`

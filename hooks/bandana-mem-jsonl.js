@@ -543,7 +543,7 @@ function graphStore(driver) {
 
   const touch = (kind, id) => { changed[kind].add(id); changed.drop.delete(id); };
 
-  // hit: false describes a node without counting a use of it (the static index does).
+  // hit: false describes a node without counting a use of it (the static index does); a number counts that many.
   function upsertNode({ id, type, label, ts = Date.now(), hit = true, ...fields }) {
     if (!GRAPH_TYPES.includes(type)) throw new Error('no such node type: ' + type);
     return batch(() => {
@@ -552,7 +552,7 @@ function graphStore(driver) {
       const node = {
         id, type, label: cleanText(label === undefined && old ? old.label : label, 200), summary: text('summary', 240), path: text('path', 400),
         sessionId: text('sessionId', 80), firstSeenTs: old ? Math.min(old.firstSeenTs, ts) : ts, lastSeenTs: old ? (hit ? Math.max(old.lastSeenTs, ts) : old.lastSeenTs) : ts,
-        hitCount: (old ? old.hitCount : 0) + (hit ? 1 : 0), estTokens: Math.max(0, Math.round(Number(fields.estTokens ?? (old && old.estTokens)) || 0)),
+        hitCount: (old ? old.hitCount : 0) + Number(hit), estTokens: Math.max(0, Math.round(Number(fields.estTokens ?? (old && old.estTokens)) || 0)),
         pinned: Boolean(fields.pinned ?? (old && old.pinned)),
         status: GRAPH_STATUSES.includes(fields.status) ? fields.status : old ? old.status : '',
         fileHash: text('fileHash', 64),

@@ -19,7 +19,7 @@ Use it to answer questions such as "what depends on this file" and "how was this
 | What happens | What is recorded |
 |:-|:-|
 | A file is edited or read | `edited` or `read`, once per session and file, with a count |
-| A command runs | `ran` |
+| A command runs | `ran`, and `read` for project files the command names. A leading `cd <folder>` and local paths are cut, and a command that only moves or lists is skipped |
 | A command fails | `failed_with`, an open error, and `mentions` for project files in the stack trace |
 | The same command passes later | The error becomes resolved, with `fixed_by` to the files edited in between |
 | Another test passes after an edit to a file the error names | `fixed_by`, marked as a candidate. The error stays open |
@@ -66,16 +66,20 @@ Keys, passwords and tokens of known shapes are replaced by `[REDACTED]` before a
 
 Open the `Dashboard`, then **Knowledge Graph**, directly above Invoices. The **Graph** button on a session opens the tab for that session.
 
-- **Session** picks one session or all sessions in the project.
-- **Hop depth** shows the session alone, its direct dependencies, or a 2-hop blast radius.
-- **Type buttons** hide or show files, symbols, commands, errors, fixes, decisions and ReCAP steps.
+- **Projects come first.** The tab lists every project with a graph or a recorded session, with its sessions and nodes. Nothing is drawn until you pick one, from the cards or the **Project** list. The first time you open one, Bandana reads its files and copies its earlier notes, which can take a few seconds.
+- **Session** lists the sessions of that project only. Sessions that ran no command and touched no file are not listed.
+- **Clear / Switch Project** removes the picture and returns to the list.
+- **Hop depth** shows the session alone, its direct dependencies, or a 2-hop blast radius. For the whole project, the last button shows every file, also those no session touched.
+- **Type buttons** hide or show files, symbols, commands, errors, fixes, decisions and ReCAP steps. **Commands** starts with failed commands and test, build and lint runs. Press it once for all commands, again for none.
 - **Search** marks matches and dims the rest.
 - **Copy Context Slice** copies the ranked text. **Preview Slice** shows it first.
 - **A node** shows its upstream in blue and its downstream in orange. The inspector lists its links and sessions.
 - **The canvas** starts with the 80 best nodes. `Expand +40 nodes` adds more. Drag to move, use the wheel or `+`, `−` and `Fit` to zoom. Tab and Enter work too.
 - **The table** lists every link, 20 per page. Select a row to find it on the canvas.
 
-A saved `board.html` holds the latest session, up to 80 nodes, and works without a server.
+A saved `board.html` holds the latest session with recorded activity, up to 80 nodes, and works without a server.
+
+Leaving the tab removes the picture from the page. Capture and the slices Claude gets run in the hooks, so they work the same with the Dashboard closed.
 
 ### Commands
 
@@ -87,6 +91,7 @@ Type these after `/bandana mem`, or run them with `node hooks/bandana-mem.js`.
 | `kg node <id>` | One node with its links |
 | `kg stats` | Size, types, hubs and the cost of a slice |
 | `kg rebuild-static` | Read imports, definitions and tests again |
+| `kg prune-noise` | Merge or remove noisy commands recorded by earlier versions. `Condense` does this too |
 
 `/bandana mem purge`, `export`, `forget` and `compact` cover the graph as well.
 

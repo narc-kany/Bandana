@@ -65,8 +65,9 @@ function tokenCounts(usage) {
   return [usage.input_tokens, ...writes, usage.cache_read_input_tokens, usage.output_tokens].map((n) => n || 0);
 }
 
-// USD for one reply, or null when nobody can say: an unlisted model, or fast mode.
-function replyCost(model, usage) {
+// USD for one reply by kind of token, or null when nobody can say: an unlisted model, or fast mode.
+// saved: what the cache took off the bill, its reads at a discount less what its writes cost above plain input.
+function replyCosts(model, usage) {
   const name = billedAs(model);
   const counts = tokenCounts(usage);
   const mine = ownPrices().get(name);
@@ -75,7 +76,13 @@ function replyCost(model, usage) {
   const price = mine || (isLong ? LONG_PROMPT.rates : PRICES[name]);
   if (!price || usage.speed === 'fast') return null;
   const searches = (usage.server_tool_use && usage.server_tool_use.web_search_requests) || 0;
-  return counts.reduce((sum, n, i) => sum + n * price[i], 0) / 1e6 + searches * SEARCH_USD;
+  const [input, short, long, read, output] = counts.map((n, i) => (n * price[i]) / 1e6);
+  const plain = ((counts[1] + counts[2] + counts[3]) * price[0]) / 1e6;
+  return { input, output, cacheRead: read, cacheWrite: short + long, search: searches * SEARCH_USD, saved: plain - short - long - read };
+}
+function replyCost(model, usage) {
+  const c = replyCosts(model, usage);
+  return c && c.input + c.output + c.cacheRead + c.cacheWrite + c.search;
 }
 
 // ---- transcripts ----
@@ -370,7 +377,7 @@ function run() {
   return { sessions, ...(sessions ? addRows(ledgers, rows) : { added: 0, priced: 0 }) };
 }
 
-module.exports = { CSV_HEADER, PRICES, replyCost, sessionStats, csvRow, addRows, mergeRows, run, projectName };
+module.exports = { CSV_HEADER, PRICES, replyCost, replyCosts, sessionStats, csvRow, addRows, mergeRows, run, projectName };
 
 if (require.main === module) {
   try {

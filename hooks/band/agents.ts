@@ -7,22 +7,21 @@ export const AGENTS_CSS = `.av{display:inline-block;width:var(--av,26px);height:
 @keyframes avpulse{50%{box-shadow:0 0 0 4px rgba(16,185,129,.28)}}@media (prefers-reduced-motion:reduce){.av.running{animation:none}}
 .stack-av{display:inline-flex;align-items:center;border:0;background:transparent;padding:0;cursor:pointer;color:inherit;font:inherit}.stack-av .av:not(:last-child){margin-right:-8px}.stack-av .plus{margin-left:4px;font-size:11px;color:var(--faint)}
 .s-item .stack-av{align-self:flex-start}.s-main{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;border:0;padding:0;cursor:pointer}
-.side .nav-item em{margin-left:auto;font-style:normal;font-size:10px;padding:1px 6px;border-radius:999px;background:var(--navy2);color:#9fb0c6}
 #tab-agents{font-variant-numeric:tabular-nums}
-.ag-subtabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}.ag-subtabs button{display:flex;gap:7px;align-items:center;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:6px 12px 8px;cursor:pointer;white-space:nowrap}.ag-subtabs button[aria-selected=true]{color:var(--head);border-bottom-color:var(--accent)}.ag-subtabs em{font-style:normal;font-size:11px;padding:0 7px;border-radius:999px;background:var(--track);border:1px solid var(--line)}
-.ag-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.ag-kpi{position:relative;overflow:hidden;border-radius:12px;padding:12px 14px 22px;color:#fff;min-width:0;display:flex;flex-direction:column;gap:1px;background:var(--k)}
-.ag-kpi>span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ag-kpi .l{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}.ag-kpi .v{font-size:22px;font-weight:800;line-height:1.25}.ag-kpi .n{font-size:11px}
-.ag-kpi .mark-bg{width:64px;height:64px;right:-10px;bottom:-8px}.ag-kpi .spark{position:absolute;left:0;right:0;bottom:3px;width:100%;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;opacity:.55}
-.k-slate{--k:linear-gradient(135deg,#475569,#1d4ed8)}.k-idle{--k:linear-gradient(135deg,#64748b,#475569)}.k-good{--k:linear-gradient(135deg,#047857,#065f46)}.k-mid{--k:linear-gradient(135deg,#b45309,#92400e)}.k-low{--k:linear-gradient(135deg,#c2410c,#b91c1c)}.k-indigo{--k:linear-gradient(135deg,#4f46e5,#3730a3)}.k-teal{--k:linear-gradient(135deg,#0f766e,#155e75)}.k-amber{--k:linear-gradient(135deg,#fbbf24,#f59e0b);color:#2b1d00}
+.ag-subtabs{position:relative;display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}.ag-subtabs button{display:flex;gap:7px;align-items:center;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:6px 12px 8px;cursor:pointer;white-space:nowrap}.ag-subtabs button[aria-selected=true]{color:var(--head)}.ag-subtabs em{font-style:normal;font-size:11px;padding:0 7px;border-radius:999px;background:var(--track);border:1px solid var(--line)}
+.ag-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.ag-kpi{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;padding:12px 14px 26px;min-width:0;display:flex;flex-direction:column;gap:1px;background:var(--card);box-shadow:var(--shadow-card)}
+.ag-kpi>span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ag-kpi .l{padding-right:22px;font-size:12px;font-weight:600;color:var(--muted)}.ag-kpi .v{font-size:23px;font-weight:650;letter-spacing:-.025em;line-height:1.3;color:var(--head)}.ag-kpi .n{font-size:11px;color:var(--faint)}
+.ag-kpi .mark-bg{position:absolute;top:12px;right:12px;width:16px;height:16px;fill:none;stroke:var(--k);stroke-linecap:round;stroke-linejoin:round}.ag-kpi .spark{position:absolute;left:0;right:0;bottom:4px;width:100%;height:16px;fill:none;stroke:var(--k);stroke-width:1.5}
+.k-slate{--k:var(--s1)}.k-idle{--k:var(--faint)}.k-good{--k:var(--ok)}.k-mid{--k:var(--warn)}.k-low{--k:var(--bad)}.k-indigo{--k:var(--s7)}.k-teal{--k:var(--s3)}.k-amber{--k:var(--s4)}
 .ag-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px}.ag-bar select{font-size:12.5px;max-width:180px}.ag-bar .find{flex:1 1 180px;max-width:280px}.ag-bar .find .search{width:100%}.ag-bar label{display:flex;gap:5px;align-items:center;font-size:12px;color:var(--muted)}.ag-bar .push{margin-left:auto}
 .ag-work{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);align-items:start}.ag-main{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
-@media (min-width:1100px){.ag-work.railed{grid-template-columns:minmax(0,1fr) 320px}.ag-work.railed>aside{position:sticky;top:96px;max-height:calc(100vh - 110px);overflow:auto}}
+@media (min-width:1100px){.ag-work.railed{grid-template-columns:minmax(0,1fr) 320px}.ag-work.railed>aside{position:sticky;top:64px;max-height:calc(100vh - 78px);overflow:auto}}
 .ag-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:var(--gap)}.ag-card{display:flex;flex-direction:column;gap:8px;cursor:pointer}.ag-card:hover{border-color:var(--line2);box-shadow:var(--shadow-elevated)}.ag-card.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.ag-card.idle{background:transparent;border-style:dashed}
 .ag-card header{display:flex;gap:10px;align-items:center}.ag-card header>div{min-width:0;flex:1}.ag-card b,.ag-card .sub{overflow-wrap:anywhere}.ag-card footer{margin-top:auto;padding:0;background:transparent;border:0;display:flex;gap:6px;flex-wrap:wrap}
 .ag-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ag-card .pill,#ag-library .pill,.ag-rail .pill{white-space:normal}#ag-suggest .fact{flex-wrap:wrap}
 .pill.info{background:var(--infobg);color:var(--info)}
 .ag-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}.ag-bars i{height:8px;border-radius:3px;background:var(--track);overflow:hidden}.ag-bars i b{display:block;height:100%;background:var(--s1)}.ag-bars i.empty{background:transparent;border:1px dashed var(--line2)}
-.ag-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;background:var(--track);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto;margin:0}
+.ag-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;background-color:var(--track);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto;margin:0}
 .ag-lane{display:grid;grid-template-columns:30px minmax(0,1fr) 62px;gap:8px;align-items:center;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:2px 0;cursor:pointer;text-align:left}
 .ag-track{position:relative;display:block;height:30px;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:25% 100%;border-right:1px solid var(--line)}
 .ag-track i{position:absolute;top:1px;bottom:1px;min-width:6px;border-radius:6px;background:#38bdf8}.ag-lane.running .ag-track i{background:#10b981}.ag-lane.error .ag-track i{background:#f87171}.ag-lane.interrupted .ag-track i{background:#f59e0b}
@@ -32,7 +31,7 @@ export const AGENTS_CSS = `.av{display:inline-block;width:var(--av,26px);height:
 #ag-inspect{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(640px,96vw);border-radius:12px 0 0 12px}#ag-inspect .dlg-body{max-height:calc(100vh - 70px);overflow:auto;display:flex;flex-direction:column;gap:10px}#ag-inspect .dlg-body>*{flex:none}
 .log{border-left:3px solid var(--line2);padding:4px 0 4px 10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}.log.warn{border-color:#f59e0b}.log.error{border-color:#f87171}
 .ag-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (max-width:1100px){.ag-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:760px){.ag-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-two{grid-template-columns:minmax(0,1fr)}.side .nav-item em{display:none}.ag-bar .push{margin-left:0}.ag-lane{grid-template-columns:26px minmax(0,1fr) 48px}}`
+@media (max-width:1100px){.ag-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:760px){.ag-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-two{grid-template-columns:minmax(0,1fr)}.ag-bar .push{margin-left:0}.ag-lane{grid-template-columns:26px minmax(0,1fr) 48px}}`
 
 export const AGENTS_TAB = `<div class="tab stack" id="tab-agents" hidden>
 <p class="s-status" id="ag-offline" hidden>Saved copy: run metadata only. Open the board from the band to read redacted logs, check freshness and manage templates.</p>
@@ -61,7 +60,7 @@ export const AGENTS = String.raw`(function () {
   var saved = (D.history && D.history.agents) || { runs: [], rollups: [], suggestions: [] }
   var data = { runs: saved.runs, rollups: saved.rollups, suggestions: saved.suggestions, reusable: [] }
   var filters = { q: '', project: '', session: '', agent: '', status: '', days: 0 }
-  var picked = [], opened = false, turn = 0, typing
+  var picked = [], opened = false, turn = 0, typing, asking = null
 
   // ---- avatars ----
 
@@ -113,8 +112,8 @@ export const AGENTS = String.raw`(function () {
 
   // ---- data ----
 
-  function api(url, method, body) {
-    var options = { method: method || 'GET', headers: {} }
+  function api(url, method, body, signal) {
+    var options = { method: method || 'GET', headers: {}, signal: signal }
     if (method && method !== 'GET') options.headers['x-bandana-token'] = TOKEN
     if (body) { options.headers['content-type'] = 'application/json'; options.body = JSON.stringify(body) }
     return fetch(url, options).then(function (r) { return r.json() }).catch(function () { return { ok: false, error: 'The board server has stopped. Open it again from Dashboard in the band.' } })
@@ -125,7 +124,9 @@ export const AGENTS = String.raw`(function () {
     if (!TOKEN) return Promise.resolve(draw())
     var mine = ++turn
     var query = ['q', 'project', 'session', 'status', 'days'].filter(function (k) { return filters[k] }).map(function (k) { return k + '=' + encodeURIComponent(filters[k]) }).join('&')
-    return api('/api/agents' + (query ? '?' + query : '')).then(function (r) {
+    if (asking) asking.abort()
+    asking = new AbortController()
+    return api('/api/agents' + (query ? '?' + query : ''), 'GET', null, asking.signal).then(function (r) {
       if (mine !== turn) return
       if (!r.ok) return say(r.error, true)
       data = r; summaries = {}; draw()
@@ -298,7 +299,7 @@ export const AGENTS = String.raw`(function () {
     recent.forEach(function (r) { var slot = el(bars, 'i'); slot.title = ms(r.durationMs) + ' \u00b7 ' + tokens(r) + ' tokens \u00b7 ' + r.status; el(slot, 'b').style.width = Math.max(8, (r.durationMs || 0) / longest * 100) + '%' })
     for (var i = recent.length; i < 8; i++) el(bars, 'i', 'empty')
     var times = ended.filter(function (r) { return r.durationMs !== null }).map(function (r) { return r.durationMs })
-    el(c, 'div', 'sub', ago(last.startedAt) + ' \u00b7 avg ' + (times.length ? B.time(times.reduce(function (x, y) { return x + y }, 0) / times.length) : 'not recorded') + ' \u00b7 last ' + tokens(last) + ' tok')
+    el(c, 'div', 'sub', ago(last.startedAt) + ' \u00b7 avg ' + (times.length ? B.time(times.reduce(function (x, y) { return x + y }, 0) / times.length) : 'not recorded') + ' \u00b7 last ' + (last.tokens ? tokens(last) + ' tok' : 'run has no token record'))
     el(c, 'div', 'sub', last.scopeKey)
     if (good_ && good_ !== last) { var other = el(c, 'div', 'ag-row'); el(other, 'span', 'sub', 'Reusable: ' + good_.scopeKey); badgeFor(other, good_) }
     if (total(last) > 300000) el(c, 'div', 'pill warn', B.tok(total(last)) + ' tok \u00b7 High: reuse recommended')
@@ -479,7 +480,7 @@ export const AGENTS = String.raw`(function () {
 
   function cache(runs) {
     var box = byId('ag-cache'); box.textContent = ''
-    el(box, 'h3', '', 'Reuse cache'); el(box, 'div', 'sub', 'The newest result for each agent and scope. ' + PROOF + ' Lookups by a guide agent expire after a day.')
+    box.append(B.about('Reuse cache', 'The newest result for each agent and scope. ' + PROOF + ' Lookups by a guide agent expire after a day.'))
     if (!TOKEN) return el(box, 'p', 'none', 'Freshness is checked only on the served page. Open the board from the band.')
     var list = cacheRuns(runs).sort(ORDER.reuse)
     if (!list.length) el(box, 'p', 'none', filters.agent ? 'Nothing cached for this agent yet.' : 'Nothing cached yet. A successful run appears here.')
@@ -501,7 +502,7 @@ export const AGENTS = String.raw`(function () {
 
   function library() {
     var box = byId('ag-library'); box.textContent = ''
-    el(box, 'h3', '', 'Templates'); el(box, 'div', 'sub', 'Ranked for the project of the latest run in view. Saved in your Bandana config folder.')
+    box.append(B.about('Templates', 'Ranked for the project of the latest run in view. Saved in your Bandana config folder.'))
     if (!TOKEN) return el(box, 'p', 'none', 'Templates are managed on the served page.')
     if (!data.reusable.length) return el(box, 'p', 'none', 'Nothing saved yet. Use Save on a successful run, or + New Template.')
     B.pagedList(box, 'templates', data.reusable, filters.project, function (t) {
@@ -743,7 +744,8 @@ export const AGENTS = String.raw`(function () {
     byId('ag-new').hidden = byId('ag-refresh').hidden = !TOKEN
     // The header's quick links belong to the Sessions tab.
     byId('nav-tabs').hidden = true
-    opened = true; load()
+    opened = true; if (TOKEN) requestAnimationFrame(function () { if (!byId('tab-agents').hidden) draw() })
+    load()
   }
   byId('ag-q').addEventListener('input', function (e) { filters.q = e.target.value; clearTimeout(typing); typing = setTimeout(load, 200) })
   ;[['ag-project', 'project'], ['ag-session', 'session'], ['ag-state', 'status'], ['ag-days', 'days']].forEach(function (f) {
@@ -766,6 +768,6 @@ export const AGENTS = String.raw`(function () {
   byId('ag-compare').addEventListener('click', compare)
   byId('ag-inspect-close').addEventListener('click', close)
   badge(data.runs)
-  B.shown.push(function (tab) { if (tab === 'agents') open(); else byId('nav-tabs').hidden = false })
+  B.shown.push(function (tab) { if (tab === 'agents') return open(); byId('nav-tabs').hidden = false; turn++; clearTimeout(typing); if (asking) asking.abort() })
   if (!byId('tab-agents').hidden && !opened) open()
 })()`

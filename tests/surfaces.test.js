@@ -225,9 +225,9 @@ test('the board has a Sessions tab, an honest footer and one sidebar width', asy
     assert.match(html, /data-tab="sessions"/);
     assert.ok(!html.includes('Nothing here is estimated.'));
     assert.ok(!html.includes('<script>alert(1)'));
-    assert.match(html, /grid-template-columns:var\(--sb-w\)/);
-    assert.match(html, /\.site-wrap:has\(\.side:hover\),\.site-wrap:has\(\.side :focus-visible\),\.site-wrap:has\(\.side\.pinned\)\{--sb-w:244px\}/);
-    assert.ok(!/margin-left:(68|244)px/.test(html), 'no second copy of the sidebar width');
+    assert.match(html, /--rail-w:58px;--menu-w:212px;/);
+    assert.match(html, /\.right\{margin-left:var\(--rail-w\)/);
+    assert.ok(!/margin-left:(58|212)px/.test(html), 'no second copy of the sidebar width');
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     assert.strictEqual(scripts.length, 1);
     new Function(scripts[0][1]);
@@ -245,11 +245,11 @@ test('the board loads nothing from outside, clips no heading and pairs its panes
   assert.doesNotMatch(html, /Math\.random|\son(?:click|load|error|input|change)=/);
   const css = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
   // The heading sits in a padded card like every other, and nothing pulls a box or its text left of its edge.
-  assert.match(html, /<section class="card pad" id="custom-head"><div class="card-head"><div><h3>Your charts<\/h3><div class="sub">Saved in this browser only\./);
+  assert.match(html, /<section class="card pad" id="custom-head"><div class="card-head"><div class="ttl"><h3>Your charts<\/h3><button [^>]*data-about="about-custom"[^>]*>i<\/button><div class="sub vh" id="about-custom">Saved in this browser only\./);
   assert.doesNotMatch(css, /margin(?:-left)?:[^;}]*-\d|text-indent:-|(?:\.tab|\.stack|\.card|\.card-head|main)\{[^}]*overflow:hidden/);
   assert.match(html, /scrollMarginTop = document\.querySelector\('\.top'\)\.offsetHeight/);
-  assert.match(css, /\.heat-row\{display:grid;grid-template-columns:minmax\(0,1\.35fr\) minmax\(260px,\.85fr\)/);
-  assert.match(css, /\.corr-row\{display:grid;grid-template-columns:minmax\(0,1\.05fr\) minmax\(280px,\.95fr\)/);
+  assert.match(css, /\.heat-row\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.corr-row\{display:grid;grid-template-columns:minmax\(300px,42fr\) minmax\(340px,58fr\)/);
   assert.match(css, /@media \(max-width:960px\)\{[^@]*\.heat-row,\.corr-row\{grid-template-columns:minmax\(0,1fr\)\}/);
   assert.match(css, /@keyframes raise\{0%\{transform:scaleY\(\.01\)\}70%\{transform:scaleY\(1\.06\)\}100%\{transform:scaleY\(1\)\}\}/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{transition:none!important;animation:none!important/);
@@ -423,7 +423,7 @@ test('notes and kanban columns page, and card titles lose their Markdown marks b
   const done = b.byId('kanban').children[3];
   assert.deepEqual([done.querySelectorAll('.ticket').length, showing(done)], [20, 'Showing 1-20 of 25']);
   assert.equal(done.querySelector('.task-title').textContent, 'Fix the login now');
-  assert.equal(b.byId('kanban').children[0].querySelectorAll('.blank').length, 1);
+  assert.equal(b.byId('kanban').children[0].querySelectorAll('.empty-box').length, 1);
   assert.match(b.html, /<span class="pill">session 3<\/span> <span class="pill">file 1<\/span>/);
   const plain = b.page.window.bandana.plainTitle;
   for (const same of ['src/**/*.ts and test/**', '**kwargs in the call', 'fix __init__.py', '2 * 3', '**', '- ']) assert.equal(plain(same), same);
@@ -446,13 +446,21 @@ test('page numbers keep the ends, the page and its neighbours', async () => {
   assert.equal(at(140, 4), 'Prev 1 2 3 4 5 6 7 Next');
 });
 
-test('the density toggle, toasts and sorting work without storage or a server', async () => {
+test('the theme switch, the pin, toasts and sorting work without storage or a server', async () => {
   const b = await run(make(3, (i) => task(i)), [], '', null, { noStorage: true });
   const { toast, busy } = b.page.window.bandana, root = b.page.document.documentElement;
-  b.byId('density').click();
-  assert.equal(root.getAttribute('data-density'), 'compact');
-  b.byId('density').click();
-  assert.equal(root.getAttribute('data-density'), 'comfortable');
+  assert.ok(!b.byId('density') && !/density|>Compact</i.test(b.html), 'compact is the only density');
+  assert.match(b.html, /:root\{color-scheme:light;--gap:10px;--card-pad:12px;/);
+  const pin = b.byId('pin'), named = () => [root.getAttribute('data-rail'), pin.getAttribute('aria-label'), pin.getAttribute('aria-pressed'), pin.title, pin.textContent];
+  assert.deepEqual(named(), ['auto', 'Pin sidebar', 'false', 'Pin sidebar', '']);
+  pin.click();
+  assert.deepEqual(named(), ['pinned', 'Unpin sidebar', 'true', 'Unpin sidebar', '']);
+  const flip = b.page.document.querySelector('.switch__input');
+  assert.equal(flip.getAttribute('role'), 'switch');
+  for (const [on, theme] of [[true, 'dark'], [false, 'light']]) {
+    flip.checked = on; flip.fire('change');
+    assert.equal(root.getAttribute('data-theme'), theme);
+  }
   toast('<img src=x onerror=alert(1)>');
   assert.equal(b.byId('toasts').querySelectorAll('img').length, 0);
   assert.match(b.byId('toasts').textContent, /<img src=x/);
@@ -466,6 +474,25 @@ test('the density toggle, toasts and sorting work without storage or a server', 
   assert.equal(button.disabled, false);
   b.byId('q').value = 'x'; b.byId('q').parentNode.querySelector('.clear').click();
   assert.equal(b.byId('q').value, '');
+});
+
+test('the theme is remembered, and one that is not known is light', async () => {
+  const { dom } = require('./dom');
+  const html = (await band('board')).boardHtml([], Date.now());
+  const early = /<head>[\s\S]*?<script type="text\/javascript">([\s\S]*?)<\/script>/.exec(html)[1];
+  for (const [saved, night, theme, on] of [[null, true, 'light', false], ['light', true, 'light', false], ['dark', false, 'dark', true], ['system', true, 'system', true], ['system', false, 'system', false], ['<b>', true, 'light', false]]) {
+    const page = dom(html), names = Object.keys(page.globals), root = page.document.documentElement;
+    if (saved) page.globals.localStorage.setItem('bandana-board-theme', saved);
+    page.window.matchMedia = () => ({ matches: night, addEventListener() {} });
+    root.setAttribute('data-theme', 'light');
+    new Function('localStorage', 'document', early)(page.globals.localStorage, page.document);
+    assert.equal(root.getAttribute('data-theme'), theme, 'before the first paint: ' + saved);
+    new Function(...names, page.scripts[0])(...names.map((n) => page.globals[n]));
+    const flip = page.document.getElementById('theme');
+    assert.deepEqual([root.getAttribute('data-theme'), flip.checked], [theme, on], String(saved));
+    flip.checked = !on; flip.fire('change');
+    assert.equal(page.globals.localStorage.getItem('bandana-board-theme'), on ? 'light' : 'dark');
+  }
 });
 
 // ---- the served page, against a stand-in server ----
@@ -625,7 +652,35 @@ test('the strip opens the project it came from, until another session is picked'
   assert.ok(asked.length && asked.every((p) => p === 'p1'), asked.join());
   const others = b.byId('s-list').querySelectorAll('.s-main');
   others[1].click(); await b.settle();
+  assert.deepEqual([b.byId('s-detail').hidden, b.byId('g-panel').hidden], [false, true], 'a session opens its own view');
+  b.byId('s-view-git').click(); await b.settle();
   assert.equal(asked.at(-1), 'other');
+});
+
+test('Git waits for the picked session: no repository of the last one, and a late answer changes nothing', async () => {
+  const waits = [];
+  let hold = false;
+  const { b, body } = await pipelinePage(pipelineRecord(), (url) => {
+    if (url === '/api/sessions') return { ok: true, sessions: [0, 1, 2].map((i) => summary(task(i), { lastActive: NOW - i })), checkpoints: [] };
+    if (!url.startsWith('/api/git/projects')) return null;
+    return hold ? new Promise((done) => waits.push(done)) : { ok: true, projects: [], current: '' };
+  });
+  const head = b.byId('g-head'), pick = (i) => { b.byId('s-list').querySelectorAll('.s-main')[i].click(); b.byId('s-view-git').click(); };
+  assert.match(body.textContent, /no Git repository/);
+  hold = true;
+  pick(1); await b.settle();
+  b.byId('g-tabs').querySelectorAll('button')[0].click(); await b.settle();
+  for (const box of [head, body]) assert.match(box.textContent, /^Loading/, 'a tab pressed early keeps waiting');
+  const first = waits.length;
+  pick(2); await b.settle();
+  assert.ok(waits.length > first);
+  waits.slice(0, first).forEach((done) => done({ ok: true, projects: [{ id: 'p9', name: 'late' }], current: 'p9' })); await b.settle();
+  assert.match(head.textContent, /^Loading/, 'the answer for the session before is dropped');
+  waits.slice(first).forEach((done) => done({ ok: false, error: 'server is busy' })); await b.settle();
+  assert.equal(body.textContent, '');
+  hold = false;
+  b.byId('g-tabs').querySelectorAll('button')[0].click(); await b.settle();
+  assert.match(body.textContent, /no Git repository/, 'a tab pressed after a failure asks again');
 });
 
 test('the go sends the hash of the plan on show, and a merge takes two presses', async () => {
@@ -689,19 +744,24 @@ function graphOf(session = 'sess0000-full') {
   const files = Array.from({ length: 45 }, (_, i) => graphNode('file:src/f' + i + '.js', 'file', { label: 'src/f' + i + '.js', path: 'src/f' + i + '.js', score: 0.9 - i / 100 }));
   const nodes = [graphNode('sess:' + session, 'session', { label: 'Work ' + EVIL, sessionId: session, score: 1 }), ...files,
     graphNode('file:tests/f0.test.js', 'file', { label: 'tests/f0.test.js', path: 'tests/f0.test.js', test: true }),
-    graphNode('cmd:1', 'command', { label: 'npm test ' + EVIL }), graphNode('err:1', 'error', { label: 'Error: ' + EVIL, summary: '<img src=x onerror=alert(1)>', status: 'open' })];
+    graphNode('cmd:1', 'command', { label: 'npm test ' + EVIL, key: true }), graphNode('err:1', 'error', { label: 'Error: ' + EVIL, summary: '<img src=x onerror=alert(1)>', status: 'open' })];
   const edges = [...files.map((f) => graphEdge('sess:' + session, 'edited', f.id)), graphEdge('file:tests/f0.test.js', 'imports', 'file:src/f0.js', { sessionId: '' }),
     graphEdge('sess:' + session, 'ran', 'cmd:1'), graphEdge('cmd:1', 'failed_with', 'err:1')];
   return { ok: true, project: 'p1', projects: [{ key: 'p1', name: 'demo' }], session, hops: 1, nodes, edges, rankedIds: nodes.map((n) => n.id), truncatedCount: 0, cli: 'node "x.js" kg',
     stats: { nodes: nodes.length, edges: edges.length, graphNodes: 90, graphEdges: 90, byType: { session: 1, file: 46, command: 1, error: 1 }, hubs: [] },
     contextSliceText: 'Files: src/f0.js ' + EVIL, contextSliceEstTokens: 610, availableSessions: [{ id: session, title: 'Work ' + EVIL, nodes: 49, edges: 48, lastSeenTs: NOW }, { id: 'other', title: 'Other', nodes: 2, edges: 1, lastSeenTs: NOW }] };
 }
+// The served page asks for the list of projects first, then for the graph of the chosen one.
+const KG_PROJECTS = [{ key: 'p1', name: 'demo', indexed: true, nodes: 90, sessions: 2, lastSeenTs: NOW }];
+const kgApi = (answer = () => graphOf(), projects = KG_PROJECTS) => (url) => (url === '/api/kg' ? { ok: true, projects } : url.startsWith('/api/kg') ? answer(url) : null);
+const openKg = async (b) => { b.open('kg'); await b.settle(); b.byId('kg-pick').querySelectorAll('.kg-card')[0].click(); await b.settle(); };
+const kgCalls = (b) => b.page.calls.filter((c) => c[1].startsWith('/api/kg')).map((c) => c[1]);
 const buttonOf = (box, text) => box.querySelectorAll('button').find((x) => x.textContent === text);
 
 test('the Knowledge Graph tab sits directly above Invoices and draws one session as text only', async () => {
-  const b = await run([task(0)], [summary(task(0))], '', null, { api: (url) => (url.startsWith('/api/kg') ? graphOf() : null) });
+  const b = await run([task(0)], [summary(task(0))], '', null, { api: kgApi() });
   assert.deepEqual([...b.html.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ['overview', 'performance', 'analytics', 'projects', 'memory', 'sessions', 'agents', 'kg', 'invoices']);
-  b.open('kg'); await b.settle();
+  await openKg(b);
   const canvas = b.byId('kg-canvas');
   assert.equal(canvas.querySelectorAll('.kg-node').length, 49);
   assert.equal(canvas.querySelectorAll('.kg-edge').length, 48);
@@ -720,8 +780,8 @@ test('the Knowledge Graph tab sits directly above Invoices and draws one session
 });
 
 test('a node shows its upstream and downstream, and the edge table pages by 20 and starts again on a filter', async () => {
-  const b = await run([task(0)], [], '', null, { api: (url) => (url.startsWith('/api/kg') ? graphOf(new URL('http://x' + url).searchParams.get('session') || undefined) : null) });
-  b.open('kg'); await b.settle();
+  const b = await run([task(0)], [], '', null, { api: kgApi((url) => graphOf(new URL('http://x' + url).searchParams.get('session') || undefined)) });
+  await openKg(b);
   const node = (id) => b.byId('kg-canvas').querySelectorAll('.kg-node').find((g) => g.getAttribute('aria-label').endsWith(id));
   node('src/f0.js').click();
   assert.match(node('src/f0.js').getAttribute('class'), / at$/);
@@ -747,9 +807,54 @@ test('a node shows its upstream and downstream, and the edge table pages by 20 a
   assert.match(b.page.calls.at(-1)[1], /hops=2/);
 });
 
+test('the tab opens on the list of projects, draws the chosen one with its own sessions, and can switch', async () => {
+  const projects = [...KG_PROJECTS, { key: 'p2', name: 'empty', indexed: false, nodes: 0, sessions: 1, lastSeenTs: NOW }];
+  const api = kgApi((url) => {
+    const asked = new URL('http://x' + url).searchParams;
+    if (asked.get('project') === 'p2') return { ok: true, project: 'p2', projects };
+    const whole = asked.get('session') === 'all';
+    return { ...graphOf(), projects, ...(whole ? { session: 'all' } : {}), ...(asked.get('session') === 'idle' ? { session: 'all', noSession: true } : {}) };
+  }, projects);
+  const b = await run([task(0)], [], '', null, { api });
+  const [project, session, hops] = ['kg-project', 'kg-session', 'kg-hops'].map((id) => b.byId(id));
+  const last = () => kgCalls(b).at(-1);
+  const labels = (box) => Array.from(box.children).map((x) => x.textContent);
+  const choose = async (select, value) => { select.value = value; select.dispatchEvent({ type: 'change', target: select }); await b.settle(); };
+  b.open('kg'); await b.settle();
+  assert.deepEqual(kgCalls(b), ['/api/kg'], 'only the list is asked for');
+  assert.deepEqual(labels(project), ['Choose a project (2)', 'demo (2 sessions \u00b7 90 nodes)', 'empty (1 session \u00b7 not indexed yet)']);
+  assert.deepEqual([b.byId('kg-pick').querySelectorAll('.kg-card').length, b.count('tab-kg', 'svg'), b.byId('kg-clear').hidden], [2, 0, true]);
+  await choose(project, 'p1');
+  assert.match(last(), /project=p1&session=all/);
+  assert.equal(labels(session)[0], 'All sessions in demo');
+  assert.deepEqual([b.byId('kg-pick').children.length, b.count('tab-kg', 'svg'), b.byId('kg-clear').hidden], [0, 1, false]);
+  assert.deepEqual([session.value, session.children.length], ['all', 3]);
+  assert.deepEqual([labels(hops), Array.from(hops.children).some((x) => x.disabled)], [['Sessions', '1-Hop Deps', 'Whole Project'], false]);
+  hops.children[0].click();
+  assert.deepEqual([b.byId('tab-kg').getAttribute('aria-busy'), b.byId('kg-shown').textContent], ['true', 'Loading\u2026'], 'a choice shows at once that it was taken');
+  await b.settle();
+  assert.equal(b.byId('tab-kg').getAttribute('aria-busy'), 'false');
+  await choose(session, 'sess0000-full');
+  assert.match(last(), /project=p1&session=sess0000-full/);
+  assert.equal(labels(hops)[2], '2-Hop Blast Radius');
+  await choose(project, 'p2');
+  assert.match(last(), /project=p2&session=all/);
+  assert.deepEqual([project.value, b.count('tab-kg', 'svg')], ['p2', 0]);
+  assert.match(b.byId('kg-shown').textContent, /Nothing recorded yet/);
+  await choose(project, 'p1');
+  assert.equal(b.byId('kg-canvas').querySelectorAll('.kg-node').length, 49);
+  await choose(session, 'idle');
+  assert.match(b.byId('kg-status').textContent, /Nothing is recorded for that session. Showing the whole project/);
+  b.byId('kg-clear').click();
+  assert.deepEqual([b.count('tab-kg', 'svg'), b.byId('kg-pick').querySelectorAll('.kg-card').length, project.value], [0, 2, ''], 'the picture goes at once');
+  await b.settle();
+  assert.equal(last(), '/api/kg');
+});
+
 test('Graph on a session opens that session, and a saved board draws its own copy without a server', async () => {
-  const live = await run([task(0)], [], '', null, { hash: '#kg?session=sess0000-full', api: (url) => (url.startsWith('/api/kg') ? graphOf() : null) });
+  const live = await run([task(0)], [], '', null, { hash: '#kg?session=sess0000-full', api: kgApi() });
   await live.settle();
+  assert.deepEqual([live.byId('kg-project').value, live.byId('kg-session').value], ['p1', 'sess0000-full'], 'project and session are chosen');
   assert.match(live.page.calls.filter((c) => c[1].startsWith('/api/kg')).at(-1)[1], /session=sess0000-full/);
   assert.equal(live.byId('tab-kg').hidden, false);
 
@@ -761,6 +866,7 @@ test('Graph on a session opens that session, and a saved board draws its own cop
     assert.equal(b.byId('tab-kg').hidden, false, from);
   }
   assert.match(b.byId('kg-status').textContent, /Saved copy/);
+  b.open('overview'); b.byId('kg-pick'); b.open('kg');
   assert.equal(b.byId('kg-canvas').querySelectorAll('.kg-node').length, 49);
   b.byId('kg-hops').querySelectorAll('button')[0].click();
   assert.equal(b.byId('kg-rows').querySelectorAll('tr').length, 20);
@@ -768,22 +874,24 @@ test('Graph on a session opens that session, and a saved board draws its own cop
     const none = await run([task(0)], [], '', null, { graph });
     none.open('kg');
     assert.match(none.byId('kg-status').textContent, /No graph is saved/);
-    assert.ok(none.byId('kg-copy').disabled);
+    assert.deepEqual([none.count('kg-pick', '.kg-card'), none.count('tab-kg', '.kg-node'), none.count('tab-kg', '#kg-canvas')], [0, 0, 0]);
   }
 });
 
-test('a session without a graph falls back to the latest one, live and in a saved copy, and the pickers keep working', async () => {
-  const ask = (url) => {
-    if (!url.startsWith('/api/kg')) return null;
-    const session = new URL('http://x' + url).searchParams.get('session');
-    return !session || session === 'sess0000-full' ? graphOf() : null; // null is a 404
-  };
+test('a session without a graph falls back to the whole project, live and in a saved copy, and the pickers keep working', async () => {
+  // The server knows the session's project, but nothing in the graph came from it.
+  const ask = kgApi((url) => (new URL('http://x' + url).searchParams.get('session') === 'imported-1' ? { ...graphOf(), session: 'all', noSession: true } : null)); // null is a 404
   const b = await run([task(0)], [], '', null, { hash: '#kg?session=imported-1', api: ask });
   await b.settle();
-  assert.match(b.byId('kg-status').textContent, /Nothing is recorded for that session\. Showing the latest one\./);
-  assert.deepEqual([b.byId('kg-session').disabled, b.byId('kg-session').value], [false, 'sess0000-full']);
+  assert.match(b.byId('kg-status').textContent, /Nothing is recorded for that session\. Showing the whole project\./);
+  assert.deepEqual([b.byId('kg-session').disabled, b.byId('kg-session').value], [false, 'all']);
   assert.equal(b.byId('kg-canvas').querySelectorAll('.kg-node').length, 49);
-  assert.equal(b.page.calls.filter((c) => c[1].startsWith('/api/kg')).length, 2, 'one try and one fallback');
+  assert.equal(kgCalls(b).length, 1);
+
+  const unknown = await run([task(0)], [], '', null, { hash: '#kg?session=nobody-1', api: ask });
+  await unknown.settle();
+  assert.match(unknown.byId('kg-status').textContent, /Nothing is recorded for that session\. Choose a project\./);
+  assert.deepEqual([kgCalls(unknown).length, unknown.count('kg-pick', '.kg-card'), unknown.count('tab-kg', 'svg')], [2, 1, 0]);
 
   const empty = await run([task(0)], [], '', null, { hash: '#kg?session=imported-1', api: () => null });
   await empty.settle();
@@ -800,8 +908,8 @@ test('the canvas starts with 80 nodes, adds 40 at a time, and a row past the cap
   graph.nodes.push(...extra, ...more);
   graph.edges.unshift(graphEdge('dec:1', 'rejected_because', 'file:lib/g99.js', { decay: 1 }));
   Object.assign(graph.stats.byType, { file: 146, checkpoint: 1, decision: 1, recap_step: 1 });
-  const b = await run([task(0)], [], '', null, { api: (url) => (url.startsWith('/api/kg') ? graph : null) });
-  b.open('kg'); await b.settle();
+  const b = await run([task(0)], [], '', null, { api: kgApi(() => graph) });
+  await openKg(b);
   const count = () => b.byId('kg-canvas').querySelectorAll('.kg-node').length;
   assert.equal(count(), 80);
   assert.match(b.byId('kg-canvas').textContent, /Fixes, Checkpoints & Decisions/);
@@ -816,4 +924,81 @@ test('the canvas starts with 80 nodes, adds 40 at a time, and a row past the cap
   assert.equal(count(), 152);
   assert.ok(b.byId('kg-more').hidden);
   assert.match(b.byId('kg-side').textContent, /^dec:1/);
+});
+
+test('no graph is asked for or drawn outside its tab, and leaving the tab takes the picture and late answers with it', async () => {
+  const b = await run([task(0)], [summary(task(0))], '', null, { api: kgApi() });
+  await b.settle();
+  for (const tab of ['overview', 'projects', 'sessions', 'agents', 'analytics']) { b.open(tab); await b.settle(); }
+  assert.deepEqual([kgCalls(b), b.count('tab-kg', 'svg')], [[], 0]);
+  await openKg(b);
+  assert.equal(b.count('kg-canvas', '.kg-node'), 49);
+  b.open('overview');
+  assert.deepEqual([b.count('tab-kg', 'svg'), b.count('kg-rows', 'tr'), b.count('kg-side', 'button')], [0, 0, 0]);
+  b.open('kg'); // the choice is kept, and the answer comes after the tab is left again
+  b.open('overview');
+  await b.settle();
+  assert.equal(b.count('tab-kg', 'svg'), 0);
+  b.open('kg'); await b.settle();
+  assert.equal(b.count('kg-canvas', '.kg-node'), 49);
+});
+
+test('passing commands stay out of the picture until the Commands pill is pressed', async () => {
+  const graph = graphOf();
+  graph.nodes.push(graphNode('cmd:2', 'command', { label: 'sed -n 1,20p a.js', key: false }));
+  graph.edges.push(graphEdge('sess:sess0000-full', 'ran', 'cmd:2'));
+  graph.stats.byType.command = 2;
+  const b = await run([task(0)], [], '', null, { api: kgApi(() => graph) });
+  await openKg(b);
+  const pill = () => b.byId('kg-types').querySelectorAll('button')[2];
+  const drawn = () => b.byId('kg-canvas').querySelectorAll('.kg-node').filter((g) => /^command/.test(g.getAttribute('aria-label'))).length;
+  const seen = [];
+  for (let i = 0; i < 4; i++) { seen.push([pill().textContent, pill().getAttribute('aria-pressed'), drawn()]); pill().click(); }
+  assert.deepEqual(seen, [['Commands1 of 2', 'mixed', 1], ['Commands2', 'true', 2], ['Commands2', 'false', 0], ['Commands1 of 2', 'mixed', 1]]);
+});
+
+test('a click on a session shows its task log, from Sessions and from Projects, also after Git & Issues', async () => {
+  const entries = Array.from({ length: 45 }, (_, i) => ({ ts: NOW + i, kind: 'tool', tool: 'Bash', title: 'step ' + i + ' ' + EVIL, status: i ? 'ok' : 'failed', durationMs: 1200, input: 'step ' + i, output: 'out ' + EVIL, tokens: { fresh: 1200, cached: 5000, out: 300 }, cost: 0.02 }));
+  const reason = 'The transcript of this session is not on this machine.';
+  const sessions = [0, 1].map((i) => summary(task(i), { lastActive: NOW - i }));
+  const api = (url) => {
+    if (url === '/api/sessions') return { ok: true, sessions, checkpoints: [] };
+    const id = new URL('http://x' + url).searchParams.get('id');
+    if (url.startsWith('/api/sessions/log')) return id === sessions[0].id ? { ok: true, id, entries, total: 45, sum: { calls: 45, failed: 1, tokensNew: 1, tokensOut: 1, tokensCached: 1, cost: 1 }, reason: '' } : { ok: true, id, entries: [], total: 0, sum: null, reason };
+    return url.startsWith('/api/sessions?') ? { ...sessions.find((s) => s.id === id), files: [], timeline: [], saved: [], elapsedMs: 0 } : null;
+  };
+  const b = await run([task(0), task(1)], sessions, '', null, { api });
+  const logCalls = () => b.page.calls.filter((c) => c[1].startsWith('/api/sessions/log'));
+  assert.equal(logCalls().length, 0, 'nothing is read before the tab is opened');
+  const rows = () => b.count('s-log', '.event');
+
+  b.open('sessions'); await b.settle();
+  b.byId('s-view-git').click(); await b.settle();
+  b.byId('s-list').querySelectorAll('.s-main')[0].click();
+  assert.deepEqual([b.byId('s-detail').hidden, b.byId('g-panel').hidden], [false, true]);
+  await b.settle();
+  assert.equal(rows(), 20);
+  assert.match(b.byId('s-log').textContent, /45 entries.*45 tool calls.*1 failed.*1\.2 s.*\+1\.2k in, \+300 out.*step 0 <script>.*failed/);
+  assert.equal(b.count('s-log', 'script'), 0);
+  assert.equal(b.count('s-log', 'details'), 20);
+  buttonOf(b.byId('s-log'), '3').click();
+  assert.equal(rows(), 5);
+  b.byId('s-view-git').click(); await b.settle();
+  b.byId('s-view-session').click();
+  assert.equal(rows(), 5, 'the log and its page are still there');
+  assert.ok(logCalls().every((c) => c[1].endsWith(sessions[0].id) && c[3]['x-bandana-token'] === 'test-token'), 'only the picked session is read');
+
+  b.open('projects');
+  b.byId('rows').querySelectorAll('tr').find((r) => /Task 1/.test(r.textContent)).click();
+  await b.settle();
+  assert.equal(b.byId('tab-sessions').hidden, false);
+  assert.match(b.byId('s-log').textContent, new RegExp(reason));
+  b.open('projects');
+  b.byId('rows').querySelectorAll('tr').find((r) => r.querySelector('button.row-open').textContent === 'Task 0').click();
+  await b.settle();
+  assert.match(b.byId('s-log').textContent, /45 entries/);
+
+  const saved = await run([task(0)], [sessions[0]]);
+  saved.open('sessions');
+  assert.match(saved.byId('s-log').textContent, /A saved copy holds no task log/);
 });

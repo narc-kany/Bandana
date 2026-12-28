@@ -17,7 +17,7 @@ export const PIPELINE_CSS = `:root{--l1:#0f766e;--l1bg:#e3f6f3;--l2:#5036c9;--l2
 .pl-flow{position:relative;height:28px}.pl-flow>svg{position:absolute;inset:0;width:100%;height:22px;overflow:visible;fill:none;stroke:var(--faint);stroke-width:1.6}.pl-flow .pl-tip{position:absolute;top:auto;right:auto;bottom:0;width:10px;height:8px;transform:translateX(-50%);fill:var(--faint)}.pl-flow.done>svg{stroke:var(--ok)}.pl-flow.done .pl-tip{fill:var(--ok)}
 .pl-loop{position:relative;border:2px dashed var(--l3);border-radius:12px;padding:30px 0 14px}.pl-loop>b{position:absolute;top:6px;left:12px;font-size:12px;color:var(--l3)}.pl-back{position:absolute;right:8px;top:48px;bottom:34px;width:13px;border:1.6px dashed var(--l3);border-left:0;border-radius:0 8px 8px 0}.pl-back svg{position:absolute;left:-2px;top:-5px;width:8px;height:10px;fill:var(--l3)}
 .pl-find{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.pl-find>.grow{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}.pl-find code{font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--muted)}.pl-find blockquote{margin:4px 0;padding:2px 0 2px 10px;border-left:3px solid var(--line2);color:var(--muted);font-size:13px;white-space:pre-wrap}.pl-find .btn{margin-left:auto}.pl .sev-critical{background:var(--bad);color:var(--card)}
-.pl-pre{font:12px/1.6 ui-monospace,Consolas,monospace;background:var(--track);border-radius:6px;padding:8px;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.pl-list{margin:0;padding-left:18px;overflow-wrap:anywhere}.pl-stop{border:1px solid var(--warn);background:var(--warnbg);color:var(--warn);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.pl-pre{font:12px/1.6 ui-monospace,Consolas,monospace;background-color:var(--track);border-radius:6px;padding:8px;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.pl-list{margin:0;padding-left:18px;overflow-wrap:anywhere}.pl-stop{border:1px solid var(--warn);background:var(--warnbg);color:var(--warn);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 @media (max-width:760px){.pl-node{margin:0 14px}.pl-back{right:3px;width:9px}}`
 
 export const PIPELINE = String.raw`(function () {
@@ -232,7 +232,7 @@ export const PIPELINE = String.raw`(function () {
   }
   function ledger(p) {
     var box = el('section', 'card pad')
-    add(box, el('h3', '', 'Rejected Findings Ledger (' + p.ledger.length + ')'), note('Each new reviewer gets this list, so a rejected finding is not raised again.'))
+    box.append(B.about('Rejected Findings Ledger (' + p.ledger.length + ')', 'Each new reviewer gets this list, so a rejected finding is not raised again.'))
     B.pagedList(box, 'pl-ledger', p.ledger.slice().reverse(), p.id, function (l) {
       return add(el('div', 'pl-find'), add(el('div', 'grow'), el('b', '', l.summary), el('div', 'sub', l.file + (l.line ? ':' + l.line : '') + ' · round ' + l.round), note('Rejected: ' + l.rejectionReason, '')),
         l.by === 'human' ? pill('by you') : l.by === 'floor' ? pill('below the floor') : null, l.overriddenByHuman ? pill('overridden by you', 'warn') : null)

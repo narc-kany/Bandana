@@ -13,6 +13,8 @@ export const SESSIONS = String.raw`(function () {
   var picked = null, detail = null, compare = [], loaded = false, split = false
   // Counts dialogs: a late reply draws only into the dialog that asked for it.
   var turn = 0
+  // The task log of the picked session, and what stops its requests when another one is picked.
+  var log = null, asking = null
   var filters = { q: '', project: '', days: 0, checkpoints: false, screenshot: false, active: false }
   var KINDS = { start: 'Start', prompt: 'Prompt', checkpoint: 'Checkpoint', rollback: 'Rollback backup', plan: 'Plan', push: 'Step', pop: 'Done', failed: 'Failed', refine: 'Refined', subagent: 'Subagent', loop: 'Loop', waste: 'Waste', marker: 'Marker', risk: 'Risk', conflict: 'Conflict' }
   var view = 'session'
@@ -24,13 +26,13 @@ export const SESSIONS = String.raw`(function () {
   function span(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + m % 60 + 'm' : Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h' }
   function plural(count, noun) { return count + ' ' + (count === 1 ? noun : noun + 's') }
 
-  function api(path, method, body) {
-    var options = { method: method || 'GET', headers: {} }
-    if (method && method !== 'GET') options.headers['x-bandana-token'] = TOKEN
+  function api(path, method, body, signal) {
+    var options = { method: method || 'GET', headers: {}, signal: signal }
+    if (signal || (method && method !== 'GET')) options.headers['x-bandana-token'] = TOKEN
     if (body) { options.headers['content-type'] = 'application/json'; options.body = JSON.stringify(body) }
     return fetch(path, options).then(function (r) {
       return r.json().then(function (j) { j.status = r.status; return j })
-    }).catch(function () { return { status: 0, ok: false, error: GONE } })
+    }).catch(function () { return { status: 0, ok: false, error: GONE, stale: Boolean(signal && signal.aborted) } })
   }
   function failed(r) { return r.status === 202 ? 'Still running. Check back in a moment.' : r.status !== 200 ? (r.error || 'Request failed (' + r.status + ')') : '' }
   // A change runs in a detached worker: after a 202 or a lost connection it may still be going, so its button stays off.
@@ -65,17 +67,24 @@ export const SESSIONS = String.raw`(function () {
       var item = el('div', 's-item' + (s.id === picked ? ' on' : '')), main = el('button', 's-main'); main.type = 'button'
       var head = add(el('span', 's-title'), el('b', '', B.plainTitle(s.title)), s.conflicts ? el('span', 'pill warn', 'Conflicts (' + s.conflicts + ')') : null, s.active ? el('span', 'pill ok', 'active') : null)
       add(main, head, el('span', 'sub', s.project + ' · ' + s.shortId + ' · ' + when(s.lastActive)),
-        meter('turns', s.turns, turns, String(s.turns)),
+        add(el('span', 'meters'), meter('turns', s.turns, turns, String(s.turns)),
         meter('checkpoints', s.checkpoints, cps, String(s.checkpoints)),
         s.steps ? meter('plan steps', s.steps.done, s.steps.total, s.steps.done + '/' + s.steps.total) : null,
-        meter('loops caught', s.loops, loops, String(s.loops)))
-      main.addEventListener('click', function () { pick(s.id) })
+        meter('loops caught', s.loops, loops, String(s.loops))))
+      main.addEventListener('click', function () { if (view !== 'session') show('session'); pick(s.id) })
       var graph = el('button', 'kg-jump', 'Graph'); graph.type = 'button'; graph.setAttribute('aria-label', 'Knowledge graph of ' + B.plainTitle(s.title))
       graph.addEventListener('click', function () { B.go('kg?session=' + encodeURIComponent(s.id)) })
       add(item, main, add(el('div', 's-foot'), B.agentStack && B.agentStack(s.agents, s.id), graph))
       return item
     })
-    if (!rows.length) box.append(el('p', 'none', list.length ? 'No session matches these filters.' : 'No sessions recorded yet.'))
+    if (!rows.length) box.append(B.blank(list.length ? 'No session matches these filters.' : 'No sessions recorded yet.', list.length ? ['Clear filters', clearFilters] : null))
+    // How many of the sessions the other filters leave would pass each chip.
+    ;[['checkpoints', function (s) { return s.checkpoints > 0 }], ['screenshot', function (s) { return s.screenshots > 0 }], ['active', function (s) { return s.active }]].forEach(function (f) { byId('s-n-' + f[0]).textContent = String(rows.filter(f[1]).length) })
+  }
+
+  function clearFilters() {
+    ;['s-q', 's-project', 's-days'].forEach(function (id) { var i = byId(id); i.value = id === 's-days' ? '0' : ''; i.dispatchEvent(new Event(id === 's-q' ? 'input' : 'change')) })
+    ;['s-has-checkpoints', 's-has-screenshot', 's-has-active'].forEach(function (id) { var i = byId(id); i.checked = false; i.dispatchEvent(new Event('change')) })
   }
 
   function options() {
@@ -97,16 +106,66 @@ export const SESSIONS = String.raw`(function () {
     renderList()
     if (moved) gitShow()
     var s = summaryOf(id)
+    if (asking) asking.abort()
     if (!TOKEN) {
+      log = { id: id, entries: [], reason: 'A saved copy holds no task log: it is read from the transcript on the machine where the session ran. Open the board with Dashboard in the band.' }
       detail = s && Object.assign({}, s, { timeline: null, files: null, saved: saved.filter(function (c) { return c.sessionId === id }) })
       return Promise.resolve(renderDetail())
     }
-    return api('/api/sessions?id=' + encodeURIComponent(id)).then(function (r) {
-      if (picked !== id) return
+    // What the list already knows is on screen at once; the rest fills in.
+    if (moved || !detail) { log = null; if (s) { detail = Object.assign({}, s, { timeline: null, files: null, saved: saved.filter(function (c) { return c.sessionId === id }) }); renderDetail() } }
+    var stop = asking = new AbortController()
+    api('/api/sessions/log?id=' + encodeURIComponent(id), 'GET', null, stop.signal).then(function (r) {
+      if (r.stale || picked !== id) return
+      var problem = failed(r)
+      log = problem ? { id: id, entries: [], reason: problem } : r
+      var box = byId('s-log'); if (box) renderLog(box)
+    })
+    return api('/api/sessions?id=' + encodeURIComponent(id), 'GET', null, stop.signal).then(function (r) {
+      if (r.stale || picked !== id) return
       var problem = failed(r)
       if (problem) return say(problem, true)
       detail = r; renderDetail()
     })
+  }
+
+  // ---- the task log ----
+
+  var LOG_KINDS = { prompt: 'Prompt', reply: 'Reply', agent: 'Subagent', compact: 'Compacted' }
+  var LOG_STATUS = { ok: ' ok', failed: ' bad', running: ' warn', interrupted: ' warn' }
+  function took(ms) { return ms < 1000 ? ms + ' ms' : ms < 60000 ? (ms / 1000).toFixed(1) + ' s' : span(ms) }
+  function spent(e) {
+    return [e.durationMs ? took(e.durationMs) : '',
+      e.tokens ? '+' + B.tok(e.tokens.fresh) + ' in, +' + B.tok(e.tokens.out) + ' out' + (e.tokens.cached ? ', ' + B.tok(e.tokens.cached) + ' cached' : '') : '',
+      e.tokens ? (typeof e.cost === 'number' ? '+' + B.money(e.cost) + ' est.' : 'unpriced') : '',
+      e.agentTokens ? 'agent used ' + B.tok(e.agentTokens) + ' tokens' + (typeof e.agentCost === 'number' ? ', ' + B.money(e.agentCost) + ' est.' : '') : ''].filter(Boolean)
+  }
+  // The colour family of a tool. A call the guard refused is the guard's, whatever tool asked for it.
+  function family(e) {
+    if (e.status === 'failed' && /^(?:PreToolUse:\S+ hook error: )?bandana guard: /.test(e.output || '')) return 'guard'
+    if (e.kind !== 'tool') return e.kind
+    return /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(e.tool) ? 'edit' : /^(Read|Grep|Glob|LS|NotebookRead)$/.test(e.tool) ? 'read' : /^(Bash|PowerShell|BashOutput)$/.test(e.tool) ? 'bash' : 'other'
+  }
+  function logRow(e) {
+    var kind = family(e), row = el('div', 'event tl t-' + kind), what = el('div'), top = add(el('div', 'tl-top'), el('span', 'tool', kind === 'guard' ? 'Guard \u00b7 ' + e.tool : LOG_KINDS[e.kind] || e.tool), el('span', 'sub num', when(e.ts)))
+    spent(e).forEach(function (part) { top.append(el('span', 'delta', part)) })
+    add(what, top, el('div', 'tl-title' + (e.kind === 'tool' ? ' code' : ''), e.title), e.file && e.title.indexOf(e.file) < 0 ? B.copyBadge(e.file, e.file, 'path') : null)
+    if (e.input || e.output) {
+      var more = add(el('details', 'data'), el('summary', '', 'Details'))
+      ;[['Input', e.input], [e.kind === 'reply' ? 'Text' : 'Result', e.output]].forEach(function (p) { if (p[1]) add(more, el('div', 'sub', p[0]), el('pre', 's-log-text', p[1])) })
+      what.append(more)
+    }
+    return add(row, el('span', 'tl-dot'), what, e.status ? add(el('span', 'pill' + (LOG_STATUS[e.status] || '')), el('i'), e.status) : null)
+  }
+  function renderLog(box) {
+    box.textContent = ''
+    box.append(el('h3', '', 'Task log'))
+    if (!log || log.id !== picked) return box.append(el('p', 'none', 'Reading the transcript…'), B.skeleton(6))
+    if (!log.entries.length) return box.append(B.blank(log.reason))
+    var sum = log.sum || {}
+    box.append(el('div', 'sub', [log.total + (log.total === 1 ? ' entry' : ' entries') + (log.total > log.entries.length ? ', newest ' + log.entries.length + ' shown' : ''), plural(sum.calls || 0, 'tool call'), (sum.failed || 0) + ' failed',
+      B.tok(sum.tokensNew || 0) + ' tokens in, ' + B.tok(sum.tokensOut || 0) + ' out, ' + B.tok(sum.tokensCached || 0) + ' cached', typeof sum.cost === 'number' ? B.money(sum.cost) + ' est.' : ''].filter(Boolean).join(' · ') + ' \u00b7 redacted and cut short'))
+    B.pagedList(box, 'tasklog', log.entries, picked, logRow)
   }
 
   function stat(value, label) { return add(el('div'), el('b', 'num', value), el('span', 'sub', label)) }
@@ -114,10 +173,10 @@ export const SESSIONS = String.raw`(function () {
   function renderDetail() {
     var box = byId('s-detail'); box.textContent = ''
     var d = detail
-    if (!d) return box.append(add(el('section', 'card pad'), el('p', 'none', 'Pick a session to see its checkpoints and timeline.')))
+    if (!d) return box.append(add(el('section', 'card pad'), B.blank('Pick a session to see its checkpoints and timeline.')))
     compare = compare.filter(find)
     var head = el('section', 'card'), top = el('div', 'pad')
-    add(top, el('h3', '', B.plainTitle(d.title)), el('div', 'sub', d.project + ' · ' + d.shortId + ' · started ' + when(d.started) + (d.estimated ? ' · figures imported and estimated' : '')), B.agentStack && B.agentStack(d.agents, d.id))
+    add(top, el('h3', '', B.plainTitle(d.title)), add(el('div', 'sub'), d.project + ' · ', B.copyBadge(d.shortId, d.id, 'session ID'), ' · started ' + when(d.started) + (d.estimated ? ' · figures imported and estimated' : '')), B.agentStack && B.agentStack(d.agents, d.id))
     var waiting = summaryOf(d.id)
     if (TOKEN && waiting && waiting.conflicts) top.append(add(el('div', 'actions'), button('Resolve ' + waiting.conflicts + ' conflicts', 'primary', function () { show('git', true) })))
     var percent = d.steps ? Math.round(d.steps.done / d.steps.total * 100) + '%' : '–'
@@ -127,17 +186,18 @@ export const SESSIONS = String.raw`(function () {
       stat(d.files ? String(d.files.length) : '–', 'files touched'),
       stat(String(d.saved.length), 'checkpoints')))
     box.append(head)
+    var logs = el('section', 'card pad'); logs.id = 's-log'; renderLog(logs); box.append(logs)
 
     var points = el('section', 'card pad')
     add(points, add(el('div', 'card-head'), el('h3', '', 'Checkpoints'),
       compare.length === 2 ? add(el('div', 'actions'), button('Compare the two', 'primary', function () { openCompare(compare[0], compare[1]) })) : null))
-    if (!d.saved.length) points.append(el('p', 'none', 'No checkpoint in this session yet.'))
+    if (!d.saved.length) points.append(B.blank('No checkpoint in this session yet.', TOKEN ? ['Create Checkpoint', openCreate] : null))
     B.pagedList(points, 'checkpoints', d.saved, d.id, card)
     box.append(points)
 
     if (d.agents && d.agents.length && B.reuseRun && window.BANDANA_API_TOKEN) {
       var runs = el('section', 'card pad')
-      add(runs, el('h3', '', 'Agent runs'), el('div', 'sub', 'Reuse opens the cached result; Re-run prepares a prompt to paste.'))
+      add(runs, B.about('Agent runs', 'Reuse opens the cached result; Re-run prepares a prompt to paste.'))
       d.agents.forEach(function (r) {
         var reuse = button('Reuse', 'small', function () { B.reuseRun(r.runId) })
         reuse.disabled = r.status !== 'done'
@@ -148,7 +208,7 @@ export const SESSIONS = String.raw`(function () {
 
     if (d.timeline) {
       var line = el('section', 'card pad')
-      add(line, el('h3', '', 'Timeline'), el('div', 'sub', d.promptCount > 200 ? 'The newest 200 of ' + d.promptCount + ' prompts, redacted and cut short' : 'Prompts are redacted and cut short'))
+      add(line, B.about('Timeline', d.promptCount > 200 ? 'The newest 200 of ' + d.promptCount + ' prompts, redacted and cut short' : 'Prompts are redacted and cut short'))
       B.pagedList(line, 'timeline', d.timeline, d.id, function (e) {
         var row = el('div', 'event ' + e.kind), what = el('div')
         add(what, el('div', '', e.title), e.detail ? el('div', 'sub', e.detail) : null)
@@ -161,7 +221,7 @@ export const SESSIONS = String.raw`(function () {
     if (d.files && d.files.length) {
       var files = el('section', 'card pad')
       add(files, el('h3', '', 'Files touched'))
-      B.pagedList(files, 'files', d.files, d.id, function (f) { return el('div', 's-file', f) })
+      B.pagedList(files, 'files', d.files, d.id, function (f) { return add(el('div', 's-file'), B.copyBadge(f, f, 'path')) })
       box.append(files)
     }
   }
@@ -175,7 +235,7 @@ export const SESSIONS = String.raw`(function () {
       box.append(open)
     }
     var body = el('div', 'cp-body')
-    add(body, add(el('div', 'cp-head'), el('code', '', c.shortId), el('b', '', c.label || 'no label'),
+    add(body, add(el('div', 'cp-head'), B.copyBadge(c.shortId, c.id, 'checkpoint ID'), el('b', '', c.label || 'no label'),
       el('span', 'pill' + (c.kind === 'manual' ? ' ok' : ' warn'), c.kind === 'manual' ? 'manual' : 'auto'),
       c.pinned ? el('span', 'pill', 'pinned') : null),
       add(el('div', 'sub'), el('span', '', when(c.ts) + ' · ' + c.backend + (c.branch ? ' · ' + c.branch : '') + ' · ' + plural(c.changedCount, 'changed file') + ' '), B.diffStat(c.added, c.deleted),
@@ -478,7 +538,8 @@ export const SESSIONS = String.raw`(function () {
   // Another tab's chart asks for one session, by the first 8 characters of its id: it is made visible, then opened.
   B.openSession = function (short) {
     var s = list.filter(function (o) { return o.shortId === short })[0]
-    B.go('sessions')
+    B.go('sessions', true)
+    if (view !== 'session') show('session')
     if (!s) return say('No saved history for session ' + short + '.', true)
     if (shown().indexOf(s) < 0) {
       filters = { q: '', project: '', days: 0, checkpoints: false, screenshot: false, active: false }

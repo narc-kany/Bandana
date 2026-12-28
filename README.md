@@ -75,4 +75,4 @@ To uninstall, run `node scripts/uninstall.js` (a dry run), then add `--confirm`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+FSL-1.1-ALv2. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).

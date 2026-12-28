@@ -25,13 +25,14 @@ const reuse = require('./bandana-reuse');
 const invoices = require('./bandana-invoices');
 const gitApi = require('./bandana-git-api');
 const kg = require('./bandana-kg');
+const mem = require('./bandana-mem');
 
 const HOST = '127.0.0.1';
 const IDLE_MS = 20 * 60 * 1000;
 const SAFE_URL = /^http:\/\/127\.0\.0\.1:\d{1,5}\/(?:#[a-z-]+)?$/;
 const TAB = /^[a-z-]+$/;
 // Raised when the API or the page changes, so a server still running older code is not reused.
-const VERSION = 11;
+const VERSION = 16;
 // Only a page this process served knows it: what a request that changes anything must carry.
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const ENGINE = path.join(__dirname, 'bandana-checkpoints.js');
@@ -158,10 +159,11 @@ async function page(token = true) {
     || '<!doctype html><title>bandana board</title><p>No board yet. This Node cannot build it (22.18 or newer is needed); press Dashboard in the band once.</p>';
 }
 
-// The page's one script is allowed by its hash, so nothing else inline can run.
+// The page's script and the line in its head that sets the theme are allowed by their hashes, so nothing else inline can
+// run. The head comes before any data, so the first match is always ours.
 function policy(html) {
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].pop();
-  const hash = script ? `'sha256-${crypto.createHash('sha256').update(script[1]).digest('base64')}'` : "'none'";
+  const own = [/<head>[^<]*(?:<(?!script|\/head)[^<]*)*<script type="text\/javascript">([\s\S]*?)<\/script>/.exec(html), [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].pop()];
+  const hash = own.filter(Boolean).map((s) => `'sha256-${crypto.createHash('sha256').update(s[1]).digest('base64')}'`).join(' ') || "'none'";
   return `default-src 'none'; script-src ${hash}; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
@@ -190,6 +192,7 @@ async function handle(req, res, port) {
   if (/^\/api\/checkpoints(\/|$)/.test(route)) return checkpointApi(req, res, port, route, new URLSearchParams(query));
   if (/^\/api\/agents(\/|$)/.test(route)) return agentApi(req, res, port, route, new URLSearchParams(query));
   if (/^\/api\/invoices(\/|$)/.test(route)) return invoiceApi(req, res, port, route, new URLSearchParams(query));
+  if (route === '/api/sessions/log') return logApi(req, res, port, new URLSearchParams(query));
   if (route === '/api/kg') return graphApi(req, res, port, new URLSearchParams(query));
   if (/^\/api\/git(\/|$)/.test(route)) return gitApi.handle(req, res, route, new URLSearchParams(query), { port, trusted, body, sendJson });
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'read-only', { allow: 'GET' });
@@ -449,12 +452,40 @@ const FORMATS = {
   json: ['application/json', (r) => JSON.stringify(r, null, 2)],
 };
 
+// ---- task logs ----
+
+// Behind the token on reads too: it holds commands and what they printed.
+async function logApi(req, res, port, query) {
+  if (!trusted(req, port)) return refuse(res, 403, 'forbidden');
+  if (req.method !== 'GET') return send(res, 405, 'text/plain', 'read-only', { allow: 'GET' });
+  if (!checkpoints.ID.test(query.get('id') || '')) return refuse(res, 400, 'not a session id');
+  try { return sendJson(res, 200, await history.taskLog(query.get('id'))); } catch (e) { return refuse(res, 500, 'the transcript could not be read'); }
+}
+
 // ---- the knowledge graph ----
 
 const GRAPH_TYPES = ['session', 'file', 'symbol', 'command', 'error', 'fix', 'checkpoint', 'decision', 'recap_step'];
 
-// Read-only, and still behind the token: it holds commands and error text of every project.
-function graphApi(req, res, port, query) {
+// A project gets its graph the first time it is opened here, and a fresh index of its files every few hours. In its own
+// process, because the notes and settings it reads belong to that project. One run per project at a time.
+const indexing = new Map();
+function buildGraph({ base, root, graph, tidy }) {
+  if (process.env.BANDANA_KG_INDEX === '0') return undefined;
+  if (!indexing.has(base)) {
+    if (!kg.claimIndex(base) && graph && tidy) return undefined;
+    indexing.set(base, new Promise((done) => {
+      execFile(process.execPath, [path.join(__dirname, 'bandana-mem.js'), '--project', root, 'kg', 'rebuild-static'], { cwd: os.homedir(), windowsHide: true, timeout: 30000 }, (error) => {
+        indexing.delete(base);
+        if (error) fs.rmSync(base + '.kg.index', { force: true }); // the next request tries again
+        done();
+      });
+    }));
+  }
+  return indexing.get(base);
+}
+
+// Behind the token on reads too: it holds commands and error text of every project.
+async function graphApi(req, res, port, query) {
   if (!trusted(req, port)) return refuse(res, 403, 'forbidden');
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'read-only', { allow: 'GET' });
   const [project, session, q] = ['project', 'session', 'q'].map((k) => query.get(k) || '');
@@ -463,7 +494,20 @@ function graphApi(req, res, port, query) {
   if (![0, 1, 2].includes(hops) || !Number.isInteger(budget) || budget < 60 || budget > 1800 || !types.every((t) => GRAPH_TYPES.includes(t)) ||
     !/^[\w.-]{0,80}$/.test(session) || project.length > 200 || q.length > 300) return refuse(res, 400, 'not a valid graph query');
   let found;
-  try { found = kg.query({ project, session, q, hops, budget, types }); } catch (e) { return refuse(res, 500, 'the graph could not be read'); }
+  try {
+    const recorded = history.roots();
+    const roots = recorded.map(({ session: id, root, seen }) => ({ session: id, root, seen: Number(seen) || 0 }));
+    const home = session.length >= 8 && recorded.find((r) => r.session.startsWith(session));
+    const list = kg.enabled() ? kg.projects(roots) : [];
+    // Nothing chosen yet: the projects and their counts, and no graph is built or ranked.
+    if (!project && !session) return sendJson(res, 200, redactValue(kg.enabled() ? { ok: true, projects: kg.offered(list) } : { ok: true, off: true, projects: [] }));
+    const pick = project ? list.find((one) => one.key === project || one.name === project) : home ? list.find((one) => one.base === mem.storeBase(home.root)) : !session || session === 'all' ? list[0] : undefined;
+    if (pick) await buildGraph(pick);
+    const ask = { q, hops, budget, types, roots };
+    found = kg.query({ ...ask, project: pick ? pick.key : project, session });
+    // A session on record that left nothing in the graph: its project is the nearest answer.
+    if (!found && home && pick) found = { ...kg.query({ ...ask, project: pick.key, session: 'all' }), noSession: true };
+  } catch (e) { return refuse(res, 500, 'the graph could not be read'); }
   if (!found) return refuse(res, 404, 'nothing is recorded for that project or session');
   // The titles people know sessions by.
   const titles = new Map((json(read(path.join(dataDir(), 'sessions.json')))?.sessions || []).map((s) => [s.id, s.title]));

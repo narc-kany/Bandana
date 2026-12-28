@@ -2,5 +2,7 @@
   "name": "bandana",
   "description": "Bandana, the Pragmatic Architect plugin",
   "owner": { "name": "Sivanesh S", "url": "https://github.com/narc-kany" },
-  "plugins": [{ "name": "bandana", "source": "./", "homepage": "https://github.com/narc-kany/Bandana", "repository": "https://github.com/narc-kany/Bandana" }]
+  "plugins": [
+    { "name": "bandana", "source": "./", "homepage": "https://github.com/narc-kany/Bandana", "repository": "https://github.com/narc-kany/Bandana", "author": { "name": "Sivanesh S" }, "license": "FSL-1.1-ALv2" }
+  ]
 }

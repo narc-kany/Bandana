@@ -72,7 +72,7 @@ function extract(records) {
     if (EDIT_TOOLS.has(use.name) && typeof file === 'string') edits.add(file);
     if (use.name === 'Bash' && typeof use.input.command === 'string') {
       const result = results.get(id);
-      commands.push({ command: firstLine(use.input.command), error: result && result.error ? firstLine(result.text) : '' });
+      commands.push({ command: redact(use.input.command), error: result && result.error ? firstLine(result.text) : '' });
     }
   }
   const risks = closing.split('\n').map((l) => l.trim()).filter(Boolean).slice(-2).filter((l) => CLOSING.test(l) && !NOTHING.test(l));
@@ -169,8 +169,10 @@ function captureMemory(records, session, cwd) {
         }
       }
       for (const { command, error } of turn.commands) {
-        const cid = saveNode(store, 'command', command);
-        store.saveEdge(sid, cid, 'ran');
+        // '' for a command that only moved around: its error then hangs on the session.
+        const said = kg.commandOf(command, root).split('\n')[0].slice(0, 200);
+        const cid = said ? saveNode(store, 'command', said) : sid;
+        if (said) store.saveEdge(sid, cid, 'ran');
         if (error) store.saveEdge(cid, saveNode(store, 'error', error), 'failed_with');
       }
       for (const risk of turn.risks) store.saveEdge(saveNode(store, 'risk', risk), sid, 'noted_in');

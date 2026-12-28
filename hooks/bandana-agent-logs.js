@@ -226,6 +226,7 @@ function transcripts() {
   const found = [];
   for (const folder of names(projectsDir())) {
     for (const session of names(path.join(projectsDir(), folder))) {
+      if (session.includes('.')) continue; // a transcript file: only a session's folder holds agents
       const sub = path.join(projectsDir(), folder, session, 'subagents');
       for (const f of names(sub)) {
         const m = /^agent-([A-Za-z0-9_-]{4,64})\.jsonl$/.exec(f);

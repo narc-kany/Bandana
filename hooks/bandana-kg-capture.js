@@ -26,8 +26,10 @@ function eventOf(payload, root) {
   const file = input.file_path || input.notebook_path || (tool === 'Grep' && input.path);
   const rel = typeof file === 'string' ? kg.relative(root, file, cwd) : '';
   if (SHELLS.has(tool) && typeof input.command === 'string') {
-    event.c = redact(input.command).slice(0, 2000);
-    if (!failed) return { ...event, k: 'run' };
+    const typed = redact(input.command).slice(0, 2000);
+    event.c = kg.commandOf(typed, root, cwd);
+    // Only moving or looking around: nothing to keep, unless it failed.
+    if (!failed) return event.c ? { ...event, k: 'run', files: kg.filesIn(typed, root, cwd) } : null;
     const error = redact(textOf(payload.error)); // whole, then cut: half a secret matches no pattern
     return { ...event, k: 'fail', e: error.slice(0, 4000), files: kg.filesIn(error, root, cwd) };
   }

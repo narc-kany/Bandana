@@ -232,6 +232,15 @@ function assess(run, { now = Date.now(), ttlMs, force = false, seen = new Map(),
   }
   if (ttlMs !== undefined && age > ttlMs) return out('rerun', 'the time limit has passed');
   if (!run.root || !isDir(run.root)) return out('rerun', 'the project folder is not on record or is gone');
+  // What the run's own record already settles, before the folder is read: that is the slow part.
+  const fp = run.fp;
+  if (!fp && (kindOf(scopeKey) !== 'inspect' || run.broad)) return out('rerun', 'no fingerprint was recorded for this run');
+  if (fp) {
+    if (fp.rulesHash !== rulesHash(run.agentType, scopeKey)) return out('rerun', 'the agent rules have changed');
+    if (fp.unstable) return out('rerun', 'a commit landed while it ran');
+    if (fp.truncated) return out('rerun', 'the files could not all be checked');
+    if (fp.unseen) return out('rerun', 'files changed while it ran');
+  }
   const touched = pathsOf(run);
   const key = 'snap|' + run.root + '|' + scopeKey + '|' + touched.join(',') + '|' + (run.fp ? Object.keys(run.fp.files).join(',') : '');
   const paths = run.fp && kindOf(scopeKey) !== 'review' ? [...Object.keys(run.fp.files), ...touched] : touched;
@@ -239,19 +248,15 @@ function assess(run, { now = Date.now(), ttlMs, force = false, seen = new Map(),
   if (current === undefined) seen.set(key, (current = snapshot(run.root, scopeKey, paths, { memo: seen, deadline: deadline ?? Date.now() + BUDGET_MS })));
   if (!current) return out('rerun', 'the project folder could not be read');
 
-  if (!run.fp) {
+  if (!fp) {
     // Recorded after the fact: file times are the only evidence, and only for named files.
-    if (kindOf(scopeKey) !== 'inspect' || run.broad || !current.count || current.truncated) return out('rerun', 'no fingerprint was recorded for this run');
+    if (!current.count || current.truncated) return out('rerun', 'no fingerprint was recorded for this run');
     const newer = Object.keys(current.times).filter((f) => current.times[f] > run.startedAt);
     const gone = Object.keys(current.files).filter((f) => current.files[f] === 'gone');
     return newer.length || gone.length ? out('rerun', 'files changed and no fingerprint was recorded', [...newer, ...gone])
       : out('reuse', 'no file it read has been written since (file times only)', [], Object.keys(current.times));
   }
-  const fp = run.fp;
-  if (fp.rulesHash !== rulesHash(run.agentType, scopeKey)) return out('rerun', 'the agent rules have changed');
-  if (fp.unstable) return out('rerun', 'a commit landed while it ran');
-  if (fp.truncated || current.truncated) return out('rerun', 'the files could not all be checked');
-  if (fp.unseen) return out('rerun', 'files changed while it ran');
+  if (current.truncated) return out('rerun', 'the files could not all be checked');
   // Past the hashed files only the digest speaks, and it cannot say which file.
   const tail = fp.count > Object.keys(fp.files).length || current.count > Object.keys(current.files).length;
   if (tail && current.digest !== fp.digest) return out('rerun', 'something changed among too many files to name');

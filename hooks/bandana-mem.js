@@ -76,9 +76,9 @@ const configuredBackend = () => (readJson(getConfigPath()).mem || {}).backend;
 const sessionDir = () => path.join(memDir(), 'sessions', path.basename(storeBase()));
 
 // Session start must not create an empty store in every project it opens.
-function hasStore() {
+function hasStore(base = storeBase()) {
   return customBackend(configuredBackend()) ||
-    ['.db', '.jsonl', '.snapshot.json'].some((ext) => fs.existsSync(storeBase() + ext));
+    ['.db', '.jsonl', '.snapshot.json'].some((ext) => fs.existsSync(base + ext));
 }
 
 // SQLite missing from this Node is a reason to fall back. Locked, corrupt or unreadable is not:
@@ -93,9 +93,8 @@ function sqliteLoads() {
 }
 
 // readOnly: the caller only reads, so a SQLite store that does not exist yet is not created for it.
-function openStore({ sessionId, readOnly } = {}) {
+function openStore({ sessionId, readOnly, base = storeBase() } = {}) {
   const backend = configuredBackend();
-  const base = storeBase();
   // Only an absolute path the user wrote into their own config loads outside code.
   if (customBackend(backend)) return require(backend).open(base, { sessionId });
   const fallback = (missing) => {
@@ -482,5 +481,6 @@ if (require.main === module) {
   process.stdout.write((BLOCKED.has(command.name)
     ? 'BANDANA MEMORY: `' + command.name + '` is only run by the user, as /bandana mem ' + command.name + '. Nothing changed.'
     : runMemCommand(command, { sessionId, brief: true })) + '\n');
-  writeStatus(sessionId);
+  // The graph is no plan or note, and the Dashboard indexes other projects this way: their state is not the one on show.
+  if (command.name !== 'kg') writeStatus(sessionId);
 }

@@ -1,16 +1,18 @@
 // The board's Knowledge Graph tab: what a session touched and what depends on it, drawn as columns from left to right.
-// The served page asks /api/kg; a saved copy draws the latest session written into it. The graph itself, its ranking and
+// It opens on the list of projects: a graph is asked for and drawn only once a project is chosen, and is dropped when the
+// tab is left. The served page asks /api/kg; a saved copy draws the latest session written into it. The graph itself, its ranking and
 // the context slice come from hooks/bandana-kg.js. Labels and errors only reach the page as text.
 
-export const KG_CSS = `.kg-bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.kg-bar .seg{padding:2px}.kg-bar select{max-width:320px}.kg-bar .find{flex:1 1 220px}.kg-bar .find .search{width:100%}
+export const KG_CSS = `#tab-kg.picking .kg-work{display:none}.kg-cards>:is(.none,.skels,.empty-box){grid-column:1/-1}.kg-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--gap)}.kg-card{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:14px 16px;overflow-wrap:anywhere;transition:transform var(--ease),border-color var(--ease),box-shadow var(--ease)}.kg-card:hover{transform:translateY(-2px);border-color:var(--line2);box-shadow:var(--shadow-elevated)}.kg-card b{font-size:14px;color:var(--head)}.kg-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 4px;padding-top:9px;border-top:1px solid var(--line)}.kg-mini span{display:flex;flex-direction:column;font-size:11px;color:var(--faint)}.kg-mini b{font-size:15px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.kg-mini span::before{content:"";width:16px;height:3px;margin-bottom:5px;border-radius:2px;background:var(--k)}
+.kg-bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.kg-bar .seg{padding:2px}.kg-bar select{max-width:320px}.kg-bar .find{flex:1 1 220px}.kg-bar .find .search{width:100%}
 .kg-types{display:flex;flex-wrap:wrap;gap:6px}.kg-type{display:inline-flex;align-items:center;gap:6px;min-height:var(--ctl-s);padding:0 11px;border:1px solid var(--line2);border-radius:999px;background:var(--card);color:var(--muted);font:inherit;font-size:12px;cursor:pointer;transition:background-color var(--ease),border-color var(--ease),color var(--ease),opacity var(--ease)}.kg-type i{width:8px;height:8px;border-radius:50%;background:var(--k)}.kg-type:hover:not(:disabled){background:var(--bg-hover)}.kg-type[aria-pressed=true]{border-color:var(--k);color:var(--head)}.kg-type[aria-pressed=false] i{background:var(--line2)}.kg-type:disabled{opacity:.5;cursor:default}
-.kg-meter{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}.kg-meter .num{font-weight:600;color:var(--head)}#kg-slice{margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--bg-subtle);border:1px solid var(--line);border-radius:8px;padding:12px}
-.kg-split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--gap);align-items:start}.kg-stage{position:relative;overflow:hidden}#kg-canvas{display:block;width:100%;height:540px;cursor:grab;touch-action:none;background:var(--bg-subtle);border-radius:0 0 11px 11px}#kg-canvas.drag{cursor:grabbing}
+.kg-meter{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}.kg-meter .num{font-weight:600;color:var(--head)}#kg-slice{margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background-color:var(--bg-subtle);border:1px solid var(--line);border-radius:8px;padding:12px}
+.kg-split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--gap);align-items:start}.kg-stage{position:relative;overflow:hidden}.kg-split,#kg-box{transition:opacity .18s}#tab-kg[aria-busy=true] :is(.kg-split,#kg-box){opacity:.55}#kg-canvas{display:block;width:100%;height:540px;cursor:grab;touch-action:none;background:var(--bg-subtle);border-radius:0 0 11px 11px}#kg-canvas.drag{cursor:grabbing}
 .kg-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}.kg-tools .sub{margin-right:auto}.kg-tools .btn{min-width:var(--ctl-s)}
 .kg-col{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;fill:var(--faint)}
-.kg-node{cursor:pointer;outline:none;transition:opacity .18s}.kg-node rect{fill:var(--card);stroke:var(--k);stroke-width:1.5}.kg-node .stripe{fill:var(--k);stroke:none}.kg-node text{fill:var(--head);font-size:12px;font-weight:600}.kg-node .about{fill:var(--faint);font-size:10px;font-weight:400;font-variant-numeric:tabular-nums}.kg-node:hover rect,.kg-node:focus-visible rect{stroke-width:2.5}.kg-node:focus-visible rect:first-child{stroke:var(--focus)}
-.kg-node.up rect:first-child{stroke:var(--info);fill:var(--infobg);stroke-width:2.5}.kg-node.down rect:first-child{stroke:var(--s2);fill:var(--warnbg);stroke-width:2.5}.kg-node.at rect:first-child{stroke:var(--head);stroke-width:3}.kg-node.dim{opacity:.18}.kg-node.hit rect:first-child{stroke-width:3}
-.kg-edge{transition:opacity .18s}.kg-edge path{fill:none;stroke:var(--line2);stroke-width:1.3}.kg-edge .wide{stroke:transparent;stroke-width:12}.kg-edge .back{stroke-dasharray:5 4}.kg-edge text{fill:var(--text);font-size:10.5px;opacity:0;pointer-events:none;paint-order:stroke;stroke:var(--bg-subtle);stroke-width:4px;text-anchor:middle}.kg-edge:hover text,.kg-edge.at text{opacity:1}.kg-edge:hover path:not(.wide){stroke:var(--head);stroke-width:2}.kg-edge.up path:not(.wide){stroke:var(--info);stroke-width:2}.kg-edge.down path:not(.wide){stroke:var(--s2);stroke-width:2}.kg-edge.at path:not(.wide){stroke:var(--head);stroke-width:2.5}.kg-edge.dim{opacity:.1}
+.kg-node{cursor:pointer;outline:none;transition:opacity .18s}.kg-node .box{fill:var(--card);stroke:var(--line2);stroke-width:1.2}.kg-node .stripe{fill:var(--k);stroke:none}.kg-node text{fill:var(--head);font-size:12px;font-weight:600}.kg-node .about{fill:var(--faint);font-size:10px;font-weight:400;font-variant-numeric:tabular-nums}.kg-node .halo{fill:var(--k);stroke:none;opacity:0;transition:opacity .16s}.kg-node:hover .halo,.kg-node.at .halo{opacity:.16}.kg-node .badge{fill:var(--bg-subtle);stroke:none}.kg-node .ppr{font-size:10px;font-weight:600;fill:var(--muted);text-anchor:middle;font-variant-numeric:tabular-nums}.kg-node:hover .box,.kg-node:focus-visible .box{stroke-width:2.5}.kg-node:hover .box{filter:drop-shadow(0 2px 3px rgba(15,23,42,.28))}.kg-node:focus-visible .box{stroke:var(--focus)}
+.kg-node.up .box{stroke:var(--info);fill:var(--infobg);stroke-width:2.5}.kg-node.down .box{stroke:var(--s2);fill:var(--warnbg);stroke-width:2.5}.kg-node.at .box{stroke:var(--head);stroke-width:3}.kg-node.dim{opacity:.42}.kg-node.hit .box{stroke:var(--k);stroke-width:3}
+.kg-edge{transition:opacity .18s}.kg-edge path{fill:none;stroke:var(--line2);stroke-width:1.3}.kg-edge .wide{stroke:transparent;stroke-width:12}.kg-edge .back{stroke-dasharray:5 4}.kg-edge text{fill:var(--text);font-size:10.5px;opacity:0;pointer-events:none;paint-order:stroke;stroke:var(--bg-subtle);stroke-width:4px;text-anchor:middle}.kg-edge:hover text,.kg-edge.at text{opacity:1}.kg-edge:hover path:not(.wide){stroke:var(--head);stroke-width:2}.kg-edge.up path:not(.wide){stroke:var(--info);stroke-width:2}.kg-edge.down path:not(.wide){stroke:var(--s2);stroke-width:2}.kg-edge.at path:not(.wide){stroke:var(--head);stroke-width:2.5}.kg-edge.dim{opacity:.25}.kg-edge:is(.at,.up,.down) path:not(.wide){animation:edge .9s ease-in-out 3 alternate}@keyframes edge{from{opacity:.35}}
 .kg-side{display:flex;flex-direction:column;gap:8px;max-height:600px;overflow:auto}.kg-side>*{flex:none}.kg-side h3{overflow-wrap:anywhere}.kg-side h4{margin:8px 0 2px;font-size:12px;color:var(--muted)}.kg-side h4 i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:var(--k)}.kg-side p{margin:0;overflow-wrap:anywhere;font-size:13px}.kg-link{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;padding:3px 6px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kg-link:hover{background:var(--bg-hover)}.kg-link span{color:var(--faint)}
 #kg-rows tr{cursor:pointer}#kg-rows tr.on td{background:var(--bg-hover)}#kg-rows td.name{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kg-jump{border:0;background:transparent;color:var(--info);font:inherit;font-size:12px;padding:0 6px;margin-left:6px;border-radius:6px;cursor:pointer;text-decoration:underline transparent;text-underline-offset:3px}.kg-jump:hover{text-decoration-color:currentColor;background:var(--bg-hover)}.s-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}.s-foot .kg-jump{margin:0 6px 6px auto;padding:3px 8px}
@@ -21,29 +23,35 @@ const segment = (value: number, label: string) => `<button type="button" data-ho
 
 export const KG_TAB = `<div class="tab stack" id="tab-kg" hidden>
 <p class="s-status" id="kg-status" role="status" hidden></p>
-<section class="card pad stack"><div class="kg-bar"><select id="kg-project" aria-label="Project" hidden></select><select id="kg-session" aria-label="Session"></select>
-<div class="seg" id="kg-hops" role="group" aria-label="Hop depth">${segment(0, 'Session')}${segment(1, '1-Hop Deps')}${segment(2, '2-Hop Blast Radius')}</div>
-<span class="find"><input type="text" class="search" id="kg-q" maxlength="300" placeholder="Search files, errors, commands" aria-label="Search the graph"></span></div>
-<div class="kg-types" id="kg-types" role="group" aria-label="Node types"></div>
-<div class="kg-meter"><span class="num" id="kg-meter"></span><div class="actions"><button type="button" class="btn small" id="kg-preview" aria-expanded="false" aria-controls="kg-slice">Preview Slice</button><button type="button" class="btn small primary" id="kg-copy">Copy Context Slice</button></div></div>
-<pre id="kg-slice" tabindex="0" hidden></pre></section>
-<div class="kg-split"><section class="card kg-stage"><div class="kg-tools"><span class="sub num" id="kg-shown"></span><button type="button" class="btn small" id="kg-more" hidden>Expand +40 nodes</button><button type="button" class="btn small" id="kg-reset" disabled>Reset focus</button><button type="button" class="btn small" id="kg-out" aria-label="Zoom out">−</button><button type="button" class="btn small" id="kg-in" aria-label="Zoom in">+</button><button type="button" class="btn small" id="kg-fit">Fit</button></div>
-<svg id="kg-canvas" role="group" aria-label="Dependency graph. Tab moves between nodes, Enter selects one."></svg></section>
+<section class="card pad stack"><div class="kg-bar"><select id="kg-project" aria-label="Project"></select><button type="button" class="btn small" id="kg-clear" hidden>Clear / Switch Project</button><select id="kg-session" class="kg-work" aria-label="Session"></select>
+<div class="seg kg-work" id="kg-hops" role="group" aria-label="Hop depth">${segment(0, 'Session')}${segment(1, '1-Hop Deps')}${segment(2, '2-Hop Blast Radius')}</div>
+<span class="find kg-work"><input type="text" class="search" id="kg-q" maxlength="300" placeholder="Search files, errors, commands" aria-label="Search the graph"></span></div>
+<div class="kg-types kg-work" id="kg-types" role="group" aria-label="Node types"></div>
+<div class="kg-meter kg-work"><span class="num" id="kg-meter"></span><div class="actions"><button type="button" class="btn small" id="kg-preview" aria-expanded="false" aria-controls="kg-slice">Preview Slice</button><button type="button" class="btn small primary" id="kg-copy">Copy Context Slice</button></div></div>
+<pre id="kg-slice" class="kg-work" tabindex="0" hidden></pre></section>
+<section class="kg-cards" id="kg-pick" aria-label="Projects"></section>
+<div class="kg-split kg-work"><section class="card kg-stage" id="kg-stage"><div class="kg-tools"><span class="sub num" id="kg-shown"></span><button type="button" class="btn small" id="kg-more" hidden>Expand +40 nodes</button><button type="button" class="btn small" id="kg-reset" disabled>Reset focus</button><button type="button" class="btn small" id="kg-out" aria-label="Zoom out">−</button><button type="button" class="btn small" id="kg-in" aria-label="Zoom in">+</button><button type="button" class="btn small" id="kg-fit">Fit</button></div></section>
 <aside class="card pad kg-side" id="kg-side" aria-label="Node inspector" aria-live="polite"></aside></div>
-<section class="card"><div class="pad card-head"><h3>Dependency edges<span class="n" id="kg-count"></span></h3></div><div class="table-wrap" id="kg-box"><table><thead><tr id="kg-head"><th>Source</th><th>Relationship</th><th>Target</th><th>Session</th><th class="r">Score / Recency</th><th>Status</th></tr></thead><tbody id="kg-rows"></tbody></table></div><div id="kg-pager"></div></section></div>`
+<section class="card kg-work"><div class="pad card-head"><h3>Dependency edges<span class="n" id="kg-count"></span></h3></div><div class="table-wrap" id="kg-box"><table><thead><tr id="kg-head"><th>Source</th><th>Relationship</th><th>Target</th><th>Session</th><th class="r">Score / Recency</th><th>Status</th></tr></thead><tbody id="kg-rows"></tbody></table></div><div id="kg-pager"></div></section></div>`
 
 export const KG = String.raw`(function () {
   var B = window.bandana, h = B.h, svg = B.svg, byId = B.byId, TOKEN = window.BANDANA_API_TOKEN || '', saved = B.data.kg
   var GROUPS = [['file', 'Files', ['file']], ['symbol', 'Symbols', ['symbol']], ['command', 'Commands', ['command']], ['error', 'Errors', ['error']], ['fix', 'Fixes / Checkpoints', ['fix', 'checkpoint']], ['decision', 'Decisions', ['decision']], ['recap', 'ReCAP', ['recap_step']]]
+  var HOPS = [['Session', '1-Hop Deps', '2-Hop Blast Radius'], ['Sessions', '1-Hop Deps', 'Whole Project']]
   var COLUMNS = ['Session / Trigger', 'Edited & Read Files', 'Modules, Symbols & Tests', 'Commands & Errors', 'Fixes, Checkpoints & Decisions']
   // In these the target is what the source rests on, so it counts as upstream of it.
   var LEANS = { imports: 1, calls_or_refs: 1, covers: 1, mentions: 1, rejected_because: 1 }
   var WIDTH = 178, HEIGHT = 40, ROWS = 12, SOFT_CAP = 80, STEP = 40, DAY = 86400000
-  var want = { project: '', session: '', hops: 1, q: '' }, off = {}, limit = SOFT_CAP, focus = null, edgeAt = null, sort = { key: '', dir: -1, base: '' }
-  var data = null, turn = 0, timer, box = null, full = null, drawn = { nodes: [], edges: [], at: {} }, asked = null
+  // Per kind of node: true hides it, 'key' leaves only the commands that failed or ran tests or a build.
+  var want = { project: '', session: 'all', hops: 1, q: '' }, off = { command: 'key' }, limit = SOFT_CAP, focus = null, edgeAt = null, sort = { key: '', dir: -1, base: '' }
+  var data = null, wanted = '', turn = 0, timer, box = null, full = null, drawn = { nodes: [], edges: [], at: {} }, asked = null, list = [], asking = null, canvas = null
+
+  var OFF = 'The knowledge graph is off, because memory is off or BANDANA_KG=0 is set.'
+  var NO_SESSION = 'Nothing is recorded for that session. Showing the whole project.'
 
   function say(text, bad) { var s = byId('kg-status'); s.textContent = text || ''; s.className = 's-status' + (bad ? ' down' : ''); s.hidden = !text }
   function groupOf(n) { return GROUPS.filter(function (g) { return g[2].indexOf(n.type) >= 0 })[0] }
+  function hidden(n) { var g = groupOf(n), how = g && off[g[0]]; return how === 'key' ? !n.key : Boolean(how) }
   function kindOf(n) { return 'kg-' + (n.test ? 'test' : n.type === 'session' ? 'session' : groupOf(n)[0]) }
   function short(text, n) { return text.length > n ? text.slice(0, n - 1) + '\u2026' : text }
   function nameOf(n) { return n.type === 'file' ? n.label.split('/').pop() : n.label }
@@ -51,23 +59,44 @@ export const KG = String.raw`(function () {
 
   // ---- what is asked for ----
 
-  // note: what to tell the person when this is the second try, after a session that has no graph.
+  // note: set on the second try, after a session or project the server does not know.
   function load(note) {
-    var mine = ++turn
+    var mine = ++turn, picking = !want.project && want.session === 'all'
+    if (asking) asking.abort()
     if (!TOKEN) {
-      data = saved ? offline() : null
-      var other = saved && want.session && want.session !== saved.session && !(want.session.length >= 8 && String(saved.session).indexOf(want.session) === 0)
-      say(saved ? (other ? 'That session is not in this copy. ' : '') + 'Saved copy: the latest session as of ' + new Date(saved.savedAt || 0).toLocaleString() + '. Open the board with Dashboard in the band for every session.' : 'No graph is saved in this copy. Open the board with Dashboard in the band.')
-      return paint()
+      list = saved ? [{ key: saved.project || 'saved', name: saved.project || 'Saved project', indexed: true, nodes: saved.nodes.length, sessions: 1, lastSeenTs: saved.savedAt || 0 }] : []
+      if (picking || !saved) { say(saved ? '' : 'No graph is saved in this copy. Open the board with Dashboard in the band.'); return pickProject() }
+      want.project = list[0].key
+      data = offline()
+      var other = saved && want.session !== 'all' && want.session !== saved.session && !(want.session.length >= 8 && String(saved.session).indexOf(want.session) === 0)
+      say((other ? 'That session is not in this copy. ' : '') + 'Saved copy: the latest session as of ' + new Date(saved.savedAt || 0).toLocaleString() + '. Open the board with Dashboard in the band for every session.')
+      return paint({ projects: list })
     }
-    var url = '/api/kg?hops=' + want.hops + ['project', 'session', 'q'].map(function (k) { return want[k] ? '&' + k + '=' + encodeURIComponent(want[k]) : '' }).join('')
-    return fetch(url, { headers: { 'x-bandana-token': TOKEN } }).then(function (r) { return r.json().then(function (j) { j.missing = r.status === 404; return j }) }).catch(function () { return { ok: false, error: 'The board server has stopped. Open it again from Dashboard in the band.' } }).then(function (found) {
+    if (picking) pickProject(true)
+    // The first look at a project reads its files, which can take a few seconds.
+    else byId('kg-shown').textContent = data && want.project === data.project ? 'Loading\u2026' : 'Reading the project\u2026'
+    if (!picking) { byId('tab-kg').classList.remove('picking'); byId('kg-pick').textContent = '' }
+    byId('tab-kg').setAttribute('aria-busy', 'true')
+    asking = new AbortController()
+    var url = picking ? '/api/kg' : '/api/kg?hops=' + want.hops + ['project', 'session', 'q'].map(function (k) { return want[k] ? '&' + k + '=' + encodeURIComponent(want[k]) : '' }).join('')
+    return fetch(url, { headers: { 'x-bandana-token': TOKEN }, signal: asking.signal }).then(function (r) { return r.json().then(function (j) { j.missing = r.status === 404; return j }) }).catch(function () { return { ok: false, error: 'The board server has stopped. Open it again from Dashboard in the band.' } }).then(function (found) {
       if (mine !== turn) return
-      if (found.missing && !note && (want.session || want.project)) { want.session = ''; want.project = ''; return load('Nothing is recorded for that session. Showing the latest one.') }
-      if (!found.ok) { data = null; say(found.error, true); return paint(found) }
+      if (found.missing && !note && !picking) {
+        // The session is unknown: its project is next best, and without one the list of projects.
+        if (want.session === 'all') want.project = ''
+        want.session = 'all'
+        return load(want.project ? NO_SESSION : 'Nothing is recorded for that session. Choose a project.')
+      }
+      if (!found.ok) { data = null; say(found.error, true); return picking ? pickProject() : paint({ projects: list }) }
+      if (found.projects) list = found.projects
+      // Asked for by name (#kg?project=...): the server knows projects by key.
+      var named = picking && wanted && list.filter(function (p) { return p.name === wanted })[0]; if (picking) wanted = ''
+      if (named) return change({ project: named.key, session: 'all' })
+      if (picking || found.off) { say(found.off ? OFF : note || ''); return pickProject() }
       data = found.nodes ? found : null
-      say(found.off ? 'The knowledge graph is off, because memory is off or BANDANA_KG=0 is set.' : note && data ? note : '')
-      if (data) { want.project = found.project; want.session = found.session }
+      say((note || found.noSession) && data ? NO_SESSION : '')
+      if (found.project) want.project = found.project
+      if (data) want.session = found.session
       paint(found)
     })
   }
@@ -90,29 +119,70 @@ export const KG = String.raw`(function () {
     return Object.assign({}, saved, { nodes: nodes, edges: edges, truncatedCount: 0, stats: Object.assign({}, saved.stats, { nodes: nodes.length, edges: edges.length, byType: types }) })
   }
 
+  // ---- the projects ----
+
+  // waiting: the list on hand is shown while a newer one is on its way.
+  function pickProject(waiting) {
+    unmount(); want.project = ''; want.session = 'all'
+    var tab = byId('tab-kg'), box = byId('kg-pick')
+    tab.classList.add('picking'); tab.setAttribute('aria-busy', String(Boolean(waiting)))
+    projectList(waiting); box.textContent = ''
+    list.forEach(function (p) {
+      var card = h('button', 'card kg-card'); card.type = 'button'
+      card.append(h('b', '', p.name), h('span', 'sub num', about(p)))
+      // The one graph of a saved copy has no count by kind.
+      if (p.indexed && typeof p.files === 'number') {
+        var mini = h('span', 'kg-mini')
+        ;[['file', 'files'], ['symbol', 'symbols'], ['fix', 'fixes']].forEach(function (k) { var one = h('span', 'kg-' + k[0]); one.append(h('b', '', B.tok(p[k[1]])), k[1]); mini.append(one) })
+        card.append(mini)
+      }
+      card.append(h('span', 'sub', p.lastSeenTs ? 'Last active ' + new Date(p.lastSeenTs).toLocaleDateString() : ''))
+      card.addEventListener('click', function () { Promise.resolve(change({ project: p.key, session: 'all' })).then(function () { byId('kg-session').focus() }) })
+      box.append(card)
+    })
+    if (!list.length) box.append(waiting ? h('p', 'none', 'Loading the projects\u2026') : B.blank('No project is recorded yet. The graph fills in as files are edited and commands run.')); if (!list.length && waiting) box.append(B.skeleton(4))
+  }
+  function about(p) { return B.plural(p.sessions, 'session') + ' \u00b7 ' + (p.indexed ? B.plural(p.nodes, 'node') : 'not indexed yet') }
+  function projectList(waiting) {
+    var select = byId('kg-project'); select.textContent = ''
+    option(select, '', list.length ? 'Choose a project (' + list.length + ')' : waiting ? 'Loading\u2026' : 'No projects yet')
+    list.forEach(function (p) { option(select, p.key, p.name + ' (' + about(p) + ')') })
+    select.value = want.project; select.disabled = !list.length
+    byId('kg-clear').hidden = !want.project
+  }
+  // Takes the drawing and its tables off the page. What was asked for stays, so the same graph can be drawn again.
+  function unmount() {
+    data = null; box = null; full = null; grip = null
+    if (canvas) { canvas.remove(); canvas = null }
+    drawn = { nodes: [], edges: [], at: {}, shown: {}, names: {}, heads: [], total: 0 }
+    ;['kg-types', 'kg-rows', 'kg-pager', 'kg-side', 'kg-slice', 'kg-pick'].forEach(function (id) { byId(id).textContent = '' })
+  }
+
   // ---- filters ----
 
   function option(select, value, text) { var o = h('option', '', text); o.value = value; select.append(o) }
   function controls(found) {
-    var projects = byId('kg-project'), sessions = byId('kg-session'), list = (found && found.projects) || []
-    projects.textContent = ''; sessions.textContent = ''
-    list.forEach(function (p) { option(projects, p.key, p.name) })
-    projects.hidden = list.length < 2; projects.value = want.project
-    var known = data ? data.availableSessions : []
+    var sessions = byId('kg-session'), chosen = list.filter(function (p) { return p.key === want.project })[0]
+    projectList(); sessions.textContent = ''
+    var known = data ? data.availableSessions : [], whole = !data || data.session === 'all'
+    if (TOKEN || !data) option(sessions, 'all', 'All sessions in ' + (chosen ? chosen.name : 'this project'))
     known.forEach(function (s) { option(sessions, s.id, short(B.plainTitle(s.title), 60) + ' (' + s.nodes + ' nodes, ' + s.edges + ' edges)') })
-    if (TOKEN || !data) option(sessions, 'all', 'All sessions in project')
     sessions.value = data ? data.session : 'all'; sessions.disabled = !data
     Array.from(byId('kg-hops').children).forEach(function (b) {
       var on = Number(b.getAttribute('data-hops')) === want.hops
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !data || data.session === 'all'
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !data
+      b.textContent = HOPS[whole ? 1 : 0][Number(b.getAttribute('data-hops'))]
     })
+    B.slide()
     var pills = byId('kg-types'), counts = data ? data.stats.byType : {}
     pills.textContent = ''
     GROUPS.forEach(function (g) {
       var count = g[2].reduce(function (sum, t) { return sum + (counts[t] || 0) }, 0), b = h('button', 'kg-type kg-' + g[0]); b.type = 'button'
-      b.append(h('i'), h('span', '', g[1]), h('span', 'num', String(count)))
-      b.disabled = !count; b.setAttribute('aria-pressed', String(count > 0 && !off[g[0]]))
-      b.addEventListener('click', function () { off[g[0]] = !off[g[0]]; focus = null; edgeAt = null; paint(found); pills.children[GROUPS.indexOf(g)].focus({ preventScroll: true }) })
+      var some = off[g[0]] === 'key', key = some && data ? data.nodes.filter(function (n) { return n.type === 'command' && n.key }).length : 0
+      b.append(h('i'), h('span', '', g[1]), h('span', 'num', some && key < count ? key + ' of ' + count : String(count)))
+      b.disabled = !count; b.setAttribute('aria-pressed', !count ? 'false' : some ? 'mixed' : String(!off[g[0]]))
+      if (g[0] === 'command') b.title = some ? 'Only commands that failed or ran tests or a build. Press to show all.' : off.command ? 'Commands are hidden. Press to show the key ones.' : 'All commands. Press to hide them.'
+      b.addEventListener('click', function () { off[g[0]] = g[0] !== 'command' ? !off[g[0]] : off.command === 'key' ? false : off.command ? 'key' : true; focus = null; edgeAt = null; paint(found); pills.children[GROUPS.indexOf(g)].focus({ preventScroll: true }) })
       pills.append(b)
     })
     var none = !data || !data.contextSliceText
@@ -132,7 +202,7 @@ export const KG = String.raw`(function () {
     return n.type === 'command' || n.type === 'error' ? 3 : 4
   }
   function layout() {
-    var all = data.nodes.filter(function (n) { return n.type === 'session' || !off[groupOf(n)[0]] }), nodes = all.slice(0, limit)
+    var all = data.nodes.filter(function (n) { return !hidden(n) }), nodes = all.slice(0, limit)
     data.nodes.forEach(function (n) { if (n.type === 'session' && n.sessionId === data.session && nodes.indexOf(n) < 0) nodes.push(n) })
     var shown = {}, touched = {}, near = {}, order = {}, at = {}
     nodes.forEach(function (n) { shown[n.id] = n; near[n.id] = [] })
@@ -192,10 +262,10 @@ export const KG = String.raw`(function () {
     var sx = a.x + WIDTH, sy = a.y + HEIGHT / 2, tx = b.x + WIDTH + 5, ty = b.y + HEIGHT / 2, out = Math.max(sx, tx) + 26
     return { d: 'M' + sx + ' ' + sy + 'C' + out + ' ' + sy + ' ' + out + ' ' + ty + ' ' + tx + ' ' + ty, x: out - 4, y: (sy + ty) / 2, back: true }
   }
-  function frame() { if (box) byId('kg-canvas').setAttribute('viewBox', [box.x, box.y, box.w, box.h].map(function (v) { return Math.round(v * 10) / 10 }).join(' ')) }
+  function frame() { if (box && canvas) canvas.setAttribute('viewBox', [box.x, box.y, box.w, box.h].map(function (v) { return Math.round(v * 10) / 10 }).join(' ')) }
   function fit(whole) {
-    if (!full) return
-    var canvas = byId('kg-canvas'), w = canvas.clientWidth || 900, tall = canvas.clientHeight || 540, scale = Math.min(1.1, w / full.w, tall / full.h)
+    if (!full || !canvas) return
+    var w = canvas.clientWidth || 900, tall = canvas.clientHeight || 540, scale = Math.min(1.1, w / full.w, tall / full.h)
     // Opened at a size that can be read; Fit shows all of it.
     if (!whole) scale = Math.max(scale, 0.62)
     box = { w: w / scale, h: tall / scale }
@@ -205,7 +275,7 @@ export const KG = String.raw`(function () {
   }
   function zoom(by, px, py) {
     if (!box) return
-    var canvas = byId('kg-canvas'), rx = px === undefined ? 0.5 : px / (canvas.clientWidth || 1), ry = py === undefined ? 0.5 : py / (canvas.clientHeight || 1)
+    var rx = px === undefined ? 0.5 : px / (canvas.clientWidth || 1), ry = py === undefined ? 0.5 : py / (canvas.clientHeight || 1)
     var w = Math.max(240, Math.min(full.w * 4, box.w * by)), ratio = w / box.w
     box = { x: box.x + (box.w - w) * rx, y: box.y + box.h * (1 - ratio) * ry, w: w, h: box.h * ratio }; frame()
   }
@@ -224,8 +294,9 @@ export const KG = String.raw`(function () {
   }
 
   function picture() {
-    var canvas = byId('kg-canvas'); canvas.textContent = ''
+    if (canvas) { canvas.remove(); canvas = null }
     if (!data) return
+    canvas = svg('svg', { id: 'kg-canvas', role: 'group', 'aria-label': 'Dependency graph. Tab moves between nodes, Enter selects one.' }, byId('kg-stage')); wire()
     var defs = svg('defs', {}, canvas), marker = svg('marker', { id: 'kg-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs)
     svg('path', { d: 'M0 0.8 7 4 0 7.2z', fill: 'context-stroke' }, marker)
     drawn.heads.forEach(function (one) { svg('text', { x: one[0], y: 12, class: 'kg-col' }, canvas).textContent = one[1] })
@@ -238,10 +309,11 @@ export const KG = String.raw`(function () {
     })
     drawn.boxes = drawn.nodes.map(function (n) {
       var p = drawn.at[n.id], g = svg('g', { transform: 'translate(' + p.x + ' ' + p.y + ')', tabindex: 0, role: 'button', 'aria-label': n.type.replace('_', ' ') + ' ' + n.label }, canvas)
-      svg('rect', { width: WIDTH, height: HEIGHT, rx: 8 }, g); svg('rect', { width: 5, height: HEIGHT, rx: 2.5, class: 'stripe' }, g)
-      svg('title', {}, g).textContent = n.label
-      svg('text', { x: 13, y: 17 }, g).textContent = short(nameOf(n), 24)
-      svg('text', { x: 13, y: 31, class: 'about' }, g).textContent = (n.test ? 'test' : n.type.replace('recap_step', 'plan step')) + (n.status && n.type === 'error' ? ' \u00b7 ' + n.status : '') + ' \u00b7 PPR ' + n.score.toFixed(2) + (n.hitCount ? ' \u00b7 \u00d7' + n.hitCount : '')
+      svg('rect', { x: -5, y: -5, width: WIDTH + 10, height: HEIGHT + 10, rx: 14, class: 'halo' }, g); svg('rect', { width: WIDTH, height: HEIGHT, rx: 10, class: 'box' }, g); svg('rect', { x: 5, y: 8, width: 3, height: HEIGHT - 16, rx: 1.5, class: 'stripe' }, g)
+      g.setAttribute('data-tip', n.label + '\nPPR score ' + n.score.toFixed(3))
+      svg('text', { x: 15, y: 17 }, g).textContent = short(nameOf(n), 24)
+      svg('rect', { x: WIDTH - 40, y: 22, width: 34, height: 14, rx: 7, class: 'badge' }, g); svg('text', { x: WIDTH - 23, y: 32, class: 'ppr' }, g).textContent = n.score.toFixed(2)
+      svg('text', { x: 15, y: 31, class: 'about' }, g).textContent = (n.test ? 'test' : n.type.replace('recap_step', 'plan step')) + (n.status && n.type === 'error' ? ' \u00b7 ' + n.status : '') + (n.hitCount ? ' \u00b7 \u00d7' + n.hitCount : '')
       g.addEventListener('click', function () { if (!moved) select(n.id) })
       g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.id) } })
       return g
@@ -273,7 +345,7 @@ export const KG = String.raw`(function () {
   // Draws a node that is past the cap or hidden by a type filter, since the table can name it.
   function bring(id) {
     var place = data.nodes.findIndex(function (n) { return n.id === id }), group = groupOf(data.nodes[place])
-    if (group) off[group[0]] = false
+    if (hidden(data.nodes[place])) off[group[0]] = false
     limit = Math.max(limit, place + 1); layout(); picture(); controls(asked); counts()
   }
   // edge: the table row it came from, whose other end is shown too.
@@ -301,7 +373,7 @@ export const KG = String.raw`(function () {
     if (n.summary && n.summary !== n.label) side.append(h('p', '', n.summary))
     ;[['Path', n.path], ['PPR score', n.score.toFixed(3)], ['Recency', percent(n.decay) + ' of full weight'], ['Seen', n.hitCount + ' times, last ' + new Date(n.lastSeenTs).toLocaleDateString()], ['Cost to read', '~' + n.estTokens + ' est. tokens']].forEach(function (one) {
       if (!one[1] || (one[0] === 'Cost to read' && !n.estTokens)) return
-      var row = h('div', 'fact'); row.append(h('span', '', one[0]), h('span', 'num', one[1])); side.append(row)
+      var row = h('div', 'fact'), value = h('span', 'num', one[0] === 'Path' ? '' : one[1]); if (one[0] === 'Path') value.append(B.copyBadge(n.path, n.path, 'path')); row.append(h('span', '', one[0]), value); side.append(row)
     })
     var lists = [['kg-upstream', 'Upstream', []], ['kg-downstream', 'Downstream', []]], sessions = {}
     data.edges.forEach(function (e) {
@@ -344,7 +416,7 @@ export const KG = String.raw`(function () {
   function table() {
     var body = byId('kg-rows'), foot = byId('kg-pager'); body.textContent = ''; foot.textContent = ''
     FIELDS.forEach(function (f, i) { B.sortHead(byId('kg-head').children[i], f[0], sort, table, f[1]) })
-    var rows = data ? data.edges.filter(function (e) { return [e.from, e.to].every(function (id) { var g = groupOf(drawn.names[id]); return !g || !off[g[0]] }) }).map(rowOf) : []
+    var rows = data ? data.edges.filter(function (e) { return !hidden(drawn.names[e.from]) && !hidden(drawn.names[e.to]) }).map(rowOf) : []
     rows.sort(function (x, y) { return (sort.key ? B.compare(x[sort.key], y[sort.key], sort.dir) : 0) || y.score - x.score || (x.e.id < y.e.id ? -1 : 1) })
     byId('kg-count').textContent = String(rows.length)
     if (!rows.length) { var line = h('tr'), why = h('td', 'empty', 'No edges to show.'); why.colSpan = FIELDS.length; line.append(why); body.append(line); return }
@@ -358,7 +430,7 @@ export const KG = String.raw`(function () {
       row.addEventListener('click', function () {
         select(r.e.from, r.e.id)
         var on = byId('kg-rows').querySelector('.on .kg-link'); if (on) on.focus({ preventScroll: true })
-        byId('kg-canvas').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        canvas.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       })
       body.append(row)
     })
@@ -368,11 +440,13 @@ export const KG = String.raw`(function () {
   // ---- drawing it all ----
 
   function counts() {
-    byId('kg-shown').textContent = data ? 'Showing ' + Math.min(limit, drawn.total) + ' of ' + (drawn.total + data.truncatedCount) + ' nodes, best ranked first' : 'Nothing recorded yet. The graph fills in as files are edited and commands run.'
+    byId('kg-shown').textContent = data ? 'Showing ' + Math.min(limit, drawn.total) + ' of ' + (drawn.total + data.truncatedCount) + ' nodes, ' + (data.session === 'all' && !want.q ? 'the best of each kind first' : 'best ranked first') : 'Nothing recorded yet. The graph fills in as files are edited and commands run.'
     byId('kg-more').hidden = !data || limit >= drawn.total
   }
   function paint(found) {
     asked = found || null
+    byId('tab-kg').classList.remove('picking'); byId('kg-pick').textContent = ''
+    byId('tab-kg').setAttribute('aria-busy', 'false')
     if (data) {
       if (focus && !data.nodes.some(function (n) { return n.id === focus })) { focus = null; edgeAt = null }
       layout()
@@ -388,7 +462,8 @@ export const KG = String.raw`(function () {
   function change(set) { Object.assign(want, set); limit = SOFT_CAP; focus = null; edgeAt = null; return load() }
 
   byId('kg-session').addEventListener('change', function (e) { change({ session: e.target.value }) })
-  byId('kg-project').addEventListener('change', function (e) { change({ project: e.target.value, session: '' }) })
+  byId('kg-project').addEventListener('change', function (e) { change({ project: e.target.value, session: 'all' }) })
+  byId('kg-clear').addEventListener('click', function () { byId('kg-q').value = ''; clearTimeout(timer); change({ project: '', session: 'all', q: '' }); byId('kg-project').focus() })
   Array.from(byId('kg-hops').children).forEach(function (b) { b.addEventListener('click', function () { change({ hops: Number(b.getAttribute('data-hops')) }) }) })
   byId('kg-q').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { change({ q: byId('kg-q').value.trim() }) }, 250) })
   byId('kg-copy').addEventListener('click', function () { if (data) B.copy(byId('kg-copy'), data.contextSliceText, 'Context slice copied') })
@@ -404,25 +479,31 @@ export const KG = String.raw`(function () {
   byId('kg-fit').addEventListener('click', function () { fit(true) })
 
   // Drag to move. A press that moved is no click on the node under it.
-  var canvas = byId('kg-canvas'), grip = null, moved = false
-  canvas.addEventListener('pointerdown', function (e) { if (box && e.button === 0) { grip = { x: e.clientX, y: e.clientY, box: box }; moved = false } })
-  canvas.addEventListener('pointermove', function (e) {
-    if (!grip) return
-    var dx = e.clientX - grip.x, dy = e.clientY - grip.y, scale = grip.box.w / (canvas.clientWidth || 1)
-    if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return
-    if (!moved) { moved = true; canvas.classList.add('drag'); canvas.setPointerCapture(e.pointerId) }
-    box = { x: grip.box.x - dx * scale, y: grip.box.y - dy * scale, w: grip.box.w, h: grip.box.h }; frame()
-  })
-  ;['pointerup', 'pointercancel'].forEach(function (name) { canvas.addEventListener(name, function () { grip = null; canvas.classList.remove('drag') }) })
-  canvas.addEventListener('wheel', function (e) { if (!box) return; e.preventDefault(); var r = canvas.getBoundingClientRect(); zoom(e.deltaY > 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top) }, { passive: false })
+  var grip = null, moved = false
+  function wire() {
+    canvas.addEventListener('pointerdown', function (e) { if (box && e.button === 0) { grip = { x: e.clientX, y: e.clientY, box: box }; moved = false } })
+    canvas.addEventListener('pointermove', function (e) {
+      if (!grip) return
+      var dx = e.clientX - grip.x, dy = e.clientY - grip.y, scale = grip.box.w / (canvas.clientWidth || 1)
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return
+      if (!moved) { moved = true; canvas.classList.add('drag'); canvas.setPointerCapture(e.pointerId) }
+      box = { x: grip.box.x - dx * scale, y: grip.box.y - dy * scale, w: grip.box.w, h: grip.box.h }; frame()
+    })
+    ;['pointerup', 'pointercancel'].forEach(function (name) { canvas.addEventListener(name, function () { grip = null; canvas.classList.remove('drag') }) })
+    canvas.addEventListener('wheel', function (e) { if (!box) return; e.preventDefault(); var r = canvas.getBoundingClientRect(); zoom(e.deltaY > 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top) }, { passive: false })
+  }
 
   // Opened from a session (#kg?session=...), or by its own name. A resize only fits the picture again.
   var opened = null
   B.views.kg = function () {
     var asked = new URLSearchParams(B.query()), session = asked.get('session') || ''
     if (opened === B.query() && opened !== null) return fit(false)
-    opened = B.query()
+    opened = B.query(); wanted = asked.get('project') || ''
     if (session) { byId('kg-q').value = ''; change({ session: session, project: '', q: '' }) } else load()
   }
-  B.shown.push(function (tab) { if (tab !== 'kg') opened = null })
+  B.shown.push(function (tab) {
+    if (tab === 'kg' || opened === null) return
+    opened = null; turn++; clearTimeout(timer); if (asking) asking.abort()
+    unmount(); byId('kg-shown').textContent = ''; byId('tab-kg').setAttribute('aria-busy', 'false')
+  })
 })()`

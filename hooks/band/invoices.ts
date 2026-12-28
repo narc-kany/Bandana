@@ -5,7 +5,7 @@
 export const INVOICES_CSS = `.inv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--gap);margin-bottom:var(--gap)}.inv-card{border-top:5px solid var(--c);padding:12px 16px;display:flex;flex-direction:column;gap:6px}.inv-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .inv-grid{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:16px;align-items:start}#inv-form{display:flex;flex-direction:column;gap:10px;border:0;margin:0;padding:0;min-width:0}
 #inv-form details{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card)}#inv-form summary{display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;cursor:pointer;font-weight:600;color:var(--head);padding:10px 14px;border-radius:11px}#inv-form summary::-webkit-details-marker{display:none}#inv-form summary:hover{background:var(--bg-subtle)}
-#inv-form summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px;border:solid var(--faint);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform var(--ease)}#inv-form details[open]>summary::after{transform:rotate(225deg)}#inv-form>details[open]>summary{background:var(--okbg);color:var(--ok);border-radius:11px 11px 0 0}
+#inv-form summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px;border:solid var(--faint);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform var(--ease)}#inv-form details[open]>summary::after{transform:rotate(225deg)}#inv-form>details[open]>summary{border-bottom:1px solid var(--line);border-radius:11px 11px 0 0}
 #inv-form details>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;padding:14px}#inv-form details details{box-shadow:none}#inv-form details details>*:not(summary){margin:0 14px 6px}#inv-form details details>.rows{margin:0}#inv-form details details .check{display:flex;margin:0 14px 7px}#inv-form details details .check span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){#inv-form{interpolate-size:allow-keywords}#inv-form>details::details-content{height:0;overflow:clip;transition:height .2s cubic-bezier(.2,0,0,1),content-visibility .2s allow-discrete}#inv-form>details[open]::details-content{height:auto}}
 #inv-form .btn{align-self:end;min-height:var(--ctl);font-size:13px}#inv-form .btn.wide{justify-self:start}
@@ -17,7 +17,7 @@ export const INVOICES_CSS = `.inv-cards{display:grid;grid-template-columns:repea
 .inv-actions button.out{background:var(--okbg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}.inv-actions button.out:hover:not(:disabled){background:var(--okbg);border-color:var(--ok)}.inv-actions button.main,.inv-actions button.main:hover:not(:disabled){background:var(--green);border-color:var(--green);color:#fff;text-decoration-color:transparent}.inv-actions button.main:hover:not(:disabled){background:#116932}.inv-actions button:disabled{color:var(--faint);background:transparent;border:1px dashed var(--line2);opacity:.65;cursor:not-allowed}
 #inv-history h3{margin-bottom:10px}#inv-history .fact{align-items:center;flex-wrap:wrap;padding:8px;border-radius:6px;transition:background-color var(--ease)}#inv-history .fact:hover{background:var(--bg-hover)}#inv-history .fact .ag-row{margin-left:auto}#inv-history .fact b{color:var(--head)}
 @media (max-width:1100px){.inv-grid{grid-template-columns:minmax(0,1fr)}}
-@media print{body:has(#tab-invoices:not([hidden])) .side,body:has(#tab-invoices:not([hidden])) .top,body:has(#tab-invoices:not([hidden])) footer,body:has(#tab-invoices:not([hidden])) #float,#toasts,#to-top,#tab-invoices #inv-form,#tab-invoices .inv-actions,#tab-invoices #inv-history,#tab-invoices .s-status{display:none!important}body:has(#tab-invoices:not([hidden])),body:has(#tab-invoices:not([hidden])) main{background:#fff!important;min-height:0}body:has(#tab-invoices:not([hidden])) .site-wrap{display:block;min-height:0}#tab-invoices{padding:0!important}#tab-invoices .inv-grid{display:block}#inv-paper{padding:0}@page{margin:12mm}}`
+@media print{body:has(#tab-invoices:not([hidden])) .sidebar,body:has(#tab-invoices:not([hidden])) .top,body:has(#tab-invoices:not([hidden])) footer,body:has(#tab-invoices:not([hidden])) #float,#toasts,#to-top,#tab-invoices #inv-form,#tab-invoices .inv-actions,#tab-invoices #inv-history,#tab-invoices .s-status{display:none!important}body:has(#tab-invoices:not([hidden])),body:has(#tab-invoices:not([hidden])) main{background:#fff!important;min-height:0;margin:0}body:has(#tab-invoices:not([hidden])) .site-wrap{display:block;min-height:0}#tab-invoices{padding:0!important}#tab-invoices .inv-grid{display:block}#inv-paper{padding:0}@page{margin:12mm}}`
 
 export const INVOICES_TAB = `<div class="tab stack" id="tab-invoices" hidden>
 <p class="s-status" id="inv-offline">Invoices need the live board. Open it with Dashboard in the band.</p>
@@ -341,7 +341,7 @@ export const INVOICES = String.raw`(function () {
     var box = byId('inv-history'); box.textContent = ''
     el(box, 'h3', '', 'Invoice history')
     var list = meta.invoices.filter(function (i) { return !state.project || i.project === state.project })
-    if (!list.length) return el(box, 'p', 'none', 'No saved invoice for this project yet.')
+    if (!list.length) return box.append(B.blank('No saved invoice for this project yet.'))
     B.pagedList(box, 'invoices', list, state.project, function (i) {
       var row = h('div', 'fact'), what = el(row, 'span')
       el(what, 'b', '', i.invoiceNumber + ' '); el(what, 'span', 'pill' + (i.status === 'paid' ? ' ok' : i.status === 'void' ? ' bad' : i.status === 'issued' ? ' warn' : ''), i.status)
@@ -368,7 +368,10 @@ export const INVOICES = String.raw`(function () {
     var asked = requested()
     if (built) { if (asked !== null && asked !== wanted) { wanted = asked; open(fresh(asked)); history() } return }
     built = true; wanted = asked
+    var parts = ['inv-form', 'inv-paper', 'inv-history'].map(byId)
+    parts.forEach(function (box) { box.textContent = ''; box.append(B.skeleton(6)) })
     api('/api/invoices/meta').then(function (r) {
+      parts.forEach(function (box) { box.textContent = '' })
       if (!r.ok) { built = false; return say(r.error, true) }
       meta = r
       open(fresh(asked !== null ? asked : B.project()))

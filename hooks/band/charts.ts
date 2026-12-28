@@ -77,7 +77,7 @@ export const CHARTS = String.raw`(function () {
     return agg === 'avg' ? sum / values.length : sum
   }
   function series(c) {
-    if (c.slots) return c.slots.map(function (s) { var t = B.measure(s); return { label: s.label, full: s.full, value: t[c.y], n: t.count && c.y === 'cost' && t.unpriced === t.count ? 0 : 1 } }).filter(function (i) { return i.n })
+    if (c.slots) return c.slots.map(function (s) { var t = B.measure(s); return { label: s.label, full: s.full, all: t, value: t[c.y], n: t.count && c.y === 'cost' && t.unpriced === t.count ? 0 : 1 } }).filter(function (i) { return i.n })
     var F = FIELDS[c.source], x = F.x[c.x], y = F.y[c.y], buckets = new Map()
     rows(c).forEach(function (r) {
       var key = String(x[1](r)), v = y[1](r)
@@ -103,9 +103,11 @@ export const CHARTS = String.raw`(function () {
   }
   function fmt(v, kind) { return kind === 'usd' ? B.money(v) : v >= 1000 ? B.tok(v) : String(Math.round(v * 100) / 100) }
   function short(s, n) { s = s.replace(/^\d{4}-/, ''); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s }
-  function tip(node, text) { svg('title', {}, node).textContent = text; return node }
+  function tip(node, text) { node.setAttribute('data-tip', text); node.setAttribute('aria-label', text); return node }
+  // A bar standing on the baseline: only its top is round.
+  function bar(x, y, w, tall) { var r = Math.min(4, w / 2, tall); return 'M' + x + ' ' + (y + tall) + 'V' + (y + r) + 'q0-' + r + ' ' + r + '-' + r + 'h' + (w - 2 * r) + 'q' + r + ' 0 ' + r + ' ' + r + 'V' + (y + tall) + 'z' }
   function text(s, x, y, anchor, label) { svg('text', { x: x, y: y, 'text-anchor': anchor, 'class': 'axis' }, s).textContent = label }
-  var H = 220
+  var H = 220, shades = 0
   function frame(box) {
     var W = Math.max(260, Math.round(box.getBoundingClientRect().width) || 520)
     return { s: svg('svg', { viewBox: '0 0 ' + W + ' ' + H, 'class': 'plot', role: 'img' }, box), W: W }
@@ -130,7 +132,7 @@ export const CHARTS = String.raw`(function () {
     if (c.type === 'donut') return donut(box, c, items, kind)
     if (c.type === 'waterfall') return falls(box, c, items, kind)
     var f = frame(box), s = f.s, W = f.W, max = Math.max.apply(null, items.map(function (i) { return i.value }).concat([0])) || 1
-    function words(it) { return (it.full || it.label) + ': ' + fmt(it.value, kind) }
+    function words(it) { return (it.full || it.label) + ': ' + fmt(it.value, kind) + (it.all && it.all.count ? '\n' + B.plural(it.all.count, 'session') + '\nCost ' + B.money(it.all.cost) + (it.all.unpriced ? ' + ' + it.all.unpriced + ' unpriced' : '') + '\nTokens ' + B.tok(it.all.tokens) + ', ' + B.tok(it.all.tokensOut) + ' out\nAgent time ' + B.time(it.all.time * 60000) : '') }
     if (c.type === 'hbar') {
       var step = (H - 8) / items.length, bh = Math.max(2, Math.min(18, step - 3)), pw = W - 130 - 60
       items.forEach(function (it, i) {
@@ -141,18 +143,22 @@ export const CHARTS = String.raw`(function () {
       })
     } else {
       grid(s, W, max, kind, left)
+      var shade = 'shade-' + (++shades), stops = svg('linearGradient', { id: shade, x2: 0, y2: 1 }, svg('defs', {}, s))
+      ;[[0, 1], [1, .55]].forEach(function (p) { svg('stop', { offset: p[0], 'stop-opacity': p[1], style: 'stop-color:' + colour(c.color) }, stops) })
       var pw2 = W - left - 8, col = pw2 / items.length, every = Math.ceil(items.length / Math.max(2, Math.floor(pw2 / 64)))
       var at = items.map(function (it, i) { return [left + col * (i + .5), 184 - it.value / max * 172] })
       items.forEach(function (it, i) { if (i % every === 0) text(s, at[i][0], H - 14, 'middle', short(it.label, 10)) })
       if (c.type === 'bar') {
         var bw = Math.max(2, Math.min(32, col - 2))
-        items.forEach(function (it, i) { tip(svg('rect', { x: at[i][0] - bw / 2, y: at[i][1], width: bw, height: Math.max(0, 184 - at[i][1]), rx: 3, fill: colour(c.color) }, s), words(it)) })
+        items.forEach(function (it, i) { if (at[i][1] < 184) svg('path', { d: bar(at[i][0] - bw / 2, at[i][1], bw, 184 - at[i][1]), fill: 'url(#' + shade + ')' }, s) })
       } else {
         var path = Visuals.smooth(at)
-        if (c.type === 'area' && at.length > 1) svg('path', { d: path + 'L' + at[at.length - 1][0] + ',184L' + at[0][0] + ',184Z', fill: colour(c.color), 'fill-opacity': .15 }, s)
+        if (c.type === 'area' && at.length > 1) svg('path', { d: path + 'L' + at[at.length - 1][0] + ',184L' + at[0][0] + ',184Z', fill: 'url(#' + shade + ')', 'fill-opacity': .35 }, s)
         svg('path', { d: path, fill: 'none', stroke: colour(c.color), 'stroke-width': 2 }, s)
-        items.forEach(function (it, i) { tip(svg('circle', { cx: at[i][0], cy: at[i][1], r: Math.max(1.5, Math.min(4, col / 3)), fill: colour(c.color), 'class': 'mark' }, s), words(it)) })
+        items.forEach(function (it, i) { svg('circle', { cx: at[i][0], cy: at[i][1], r: Math.max(1.5, Math.min(4, col / 3)), fill: colour(c.color), 'class': 'mark' }, s) })
       }
+      // A whole column answers to the pointer, with a line through its middle.
+      items.forEach(function (it, i) { var g = tip(svg('g', { 'class': 'col-hit' }, s), words(it)); svg('rect', { x: at[i][0] - col / 2, y: 12, width: col, height: 172 }, g); svg('path', { d: 'M' + at[i][0] + ' 12V184' }, g) })
     }
     table(box, c, [F.x[c.x][0], y[0]], items.map(function (it) { return [it.label, fmt(it.value, kind)] }))
   }
@@ -244,10 +250,9 @@ export const CHARTS = String.raw`(function () {
   }
 
   function card(title, sub, buttons) {
-    var box = h('section', 'card pad'), head = h('div', 'card-head'), words = h('div'), plot = h('div'), says = h('div', 'insight'), acts = h('div', 'actions')
-    words.append(h('h3', '', title), h('div', 'sub', sub))
+    var box = h('section', 'card pad'), head = h('div', 'card-head'), plot = h('div'), says = h('div', 'insight'), acts = h('div', 'actions')
     buttons.forEach(function (b) { var btn = h('button', 'btn small', b[0]); btn.type = 'button'; btn.addEventListener('click', b[1]); acts.append(btn) })
-    head.append(words, acts); box.append(head, says, plot)
+    head.append(B.about(title, sub), acts); box.append(head, says, plot)
     return { box: box, plot: plot, says: says }
   }
 
@@ -343,5 +348,5 @@ export const CHARTS = String.raw`(function () {
     reader.readAsText(file)
   })
 
-  B.redraw.push(render)
+  B.late.analytics.push(render)
 })()`

@@ -111,6 +111,97 @@ test('a broken library file is never overwritten', () => {
   assert.strictEqual(fs.readFileSync(logs.libraryFile(), 'utf8'), '{broken');
 });
 
+// ---- the task log of a session ----
+
+const sessions = require(path.join(HOOKS, 'bandana-sessions.js'));
+
+test('a session gives its task log in order: calls with results, tokens once per reply, no secret and no local path', async () => {
+  const id = 'sess-log1';
+  const at = Date.now() - 3600000;
+  const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 20 };
+  const reply = (n, mid, content, more = {}) => ({ type: 'assistant', timestamp: new Date(at + n).toISOString(), message: { id: mid, model: 'claude-opus-5-5', usage, content }, ...more });
+  const use = (key, name, input) => ({ type: 'tool_use', id: key, name, input });
+  const result = (n, key, content, more = {}) => ({ type: 'user', timestamp: new Date(at + n).toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: key, content, ...more }] } });
+  const file = path.join(box.claudeDir, 'projects', 'p', id + '.jsonl');
+  const started = new Date(at + 7000).getTime();
+  fs.writeFileSync(file, [
+    { type: 'user', cwd: box.project, timestamp: new Date(at).toISOString(), message: { role: 'user', content: 'fix it password=hunter2secret' } },
+    reply(1000, 'm1', [use('t1', 'Bash', { command: 'cd "' + box.project + '" && npm test' })]),
+    reply(1100, 'm1', [use('t2', 'Read', { file_path: path.join(box.project, '.env') })]),
+    result(3000, 't1', 'Exit code 1 ' + SECRET, { is_error: true }),
+    result(3100, 't2', 'PLAIN_ENV_VALUE'),
+    reply(4000, 'm2', [use('t3', 'Edit', { file_path: path.join(box.project, 'src', 'a.js'), old_string: 'a', new_string: 'b' })]),
+    result(4500, 't3', [{ type: 'text', text: 'updated' }]),
+    reply(5000, 'm3', [use('t4', 'Bash', { command: 'sleep 9' })]),
+    reply(5500, 'side', [use('t9', 'Bash', { command: 'hidden sidechain' })], { isSidechain: true }),
+    reply(7000, 'm4', [use('t5', 'Agent', { subagent_type: 'bandana:trooper-scout', description: 'Map auth', prompt: 'x' })]),
+    reply(8000, 'm5', [{ type: 'text', text: 'All done' }]),
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n{"torn');
+  transcript(box, id, 'agentlog1', { at: started });
+  fs.utimesSync(file, new Date(at), new Date(at));
+  sessions.gather();
+
+  const log = await sessions.taskLog(id);
+  assert.deepStrictEqual(log.entries.map((e) => [e.kind, e.status, e.tokens?.out ?? null]), [
+    ['prompt', undefined, null], ['tool', 'failed', 5], ['tool', 'ok', null], ['tool', 'ok', 5], ['tool', 'no result', 5], ['agent', 'ok', 5], ['reply', '', 5]]);
+  const [, test, env, edit, , agent] = log.entries;
+  assert.strictEqual(test.durationMs, 2000);
+  assert.match(edit.file, /a\.js$/);
+  assert.match(env.input + env.output, /secrets.*secrets/);
+  assert.strictEqual(agent.agentTokens, 135);
+  assert.deepStrictEqual([log.total, log.sum.calls, log.sum.failed, log.sum.tokensNew, log.sum.tokensCached, log.sum.tokensOut], [7, 5, 1, 150, 500, 25]);
+  assert.ok(log.sum.cost > 0);
+  const text = JSON.stringify(log);
+  for (const leak of [SECRET, 'hunter2secret', 'PLAIN_ENV_VALUE', 'hidden sidechain']) assert.ok(!text.includes(leak), leak);
+});
+
+test('usage by kind of token: once per reply, real refusals only, and read again only when the transcript grew', async () => {
+  const { replyCosts, replyCost } = require(path.join(HOOKS, 'bandana-band-import.js'));
+  const id = '5e55aaaa-0000-4000-8000-000000000001', dir = path.join(box.claudeDir, 'projects', 'p');
+  const use = { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 5000, cache_creation_input_tokens: 2000 };
+  const reply = (mid, usage, content = [], model = 'claude-opus-5-6') => ({ type: 'assistant', message: { id: mid, model, usage, content } });
+  const result = (text, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', is_error, content: text }] } });
+  const lines = [
+    reply('m1', { ...use, output_tokens: 1, cache_read_input_tokens: 0 }), reply('m1', { ...use, cache_read_input_tokens: 0 }, [{ type: 'tool_use', name: 'Edit', input: { file_path: 'a.js' } }, { type: 'tool_use', name: 'Write', input: { file_path: 'a.js' } }]),
+    reply('m2', use, [{ type: 'tool_use', name: 'Read', input: { file_path: 'b.js' } }]), reply('m3', use, [], 'nobody-1'), reply('m4', use, [], '<synthetic>'),
+    result('PreToolUse:Read hook error: bandana guard: .env holds credentials', true), result('bandana guard: big.js is large (90 KB)', true), result('bandana guard: rm -rf / is destructive', true),
+    result('bandana guard: .env holds credentials', false), result('the log says bandana guard: .env holds credentials', true),
+  ];
+  const file = path.join(dir, id + '.jsonl');
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n'));
+  const u = await sessions.usageOf(file);
+  assert.deepStrictEqual([u.tokens, u.cold, u.replies, u.unpriced, u.edited, u.guard], [{ input: 3000, output: 300, cacheRead: 10000, cacheWrite: 6000 }, 1, 3, 1, 1, { secrets: 1, destructive: 1, reads: 1 }]);
+
+  const c = replyCosts('claude-opus-5-6', use);
+  assert.ok(Math.abs(c.input + c.output + c.cacheRead + c.cacheWrite + c.search - replyCost('claude-opus-5-6', use)) < 1e-12, 'the parts add up to the whole');
+  const rate = c.input / 1000;
+  assert.ok(Math.abs(c.saved - (7000 * rate - c.cacheRead - c.cacheWrite)) < 1e-12);
+  assert.ok(replyCosts('claude-opus-5-6', { ...use, cache_read_input_tokens: 0 }).saved < 0, 'a cache that is only written costs more than none');
+  assert.deepStrictEqual([replyCosts('nobody-1', use), replyCosts('claude-opus-5-6', { ...use, speed: 'fast' })], [null, null]);
+
+  const ask = async () => (await sessions.usage([{ id }], 5000))[id];
+  assert.strictEqual((await ask()).replies, 3);
+  const kept = path.join(sessions.dataDir(), 'usage.json');
+  fs.writeFileSync(kept, fs.readFileSync(kept, 'utf8').replace('"replies":3', '"replies":77'));
+  assert.strictEqual((await ask()).replies, 77, 'the same transcript is not read twice');
+  fs.appendFileSync(file, '\n' + JSON.stringify(reply('m5', use)));
+  assert.strictEqual((await ask()).replies, 4);
+  fs.writeFileSync(kept, '{broken');
+  assert.strictEqual((await ask()).replies, 4, 'a broken file is written again');
+});
+
+test('a session with no log says why, and a changed transcript is read again', async () => {
+  assert.strictEqual(await sessions.taskLog('../../etc'), null);
+  assert.match((await sessions.taskLog('sess-nofile')).reason, /not on this machine/);
+  const file = path.join(box.claudeDir, 'projects', 'p', 'sess-empty.jsonl');
+  fs.writeFileSync(file, '{"type":"system"}\n');
+  const empty = await sessions.taskLog('sess-empty');
+  assert.deepStrictEqual([empty.total, /holds no prompt/.test(empty.reason)], [0, true]);
+  fs.appendFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'x', content: [{ type: 'tool_use', id: 'r', name: 'Bash', input: { command: 'npm test' } }] } }) + '\n');
+  const now = await sessions.taskLog('sess-empty');
+  assert.deepStrictEqual([now.total, now.entries[0].status, now.reason], [1, 'running', '']);
+});
+
 // ---- reuse: anything that cannot be shown unchanged is a rerun ----
 
 const reuse = require(path.join(HOOKS, 'bandana-reuse.js'));

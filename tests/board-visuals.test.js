@@ -57,10 +57,13 @@ for (const n of [0, 1, 2, 5]) {
   test('every tab draws with ' + n + ' sessions and prints no NaN', async () => {
     const tasks = Array.from({ length: n }, (_, i) => task(i, i === 1 ? { level: 'import' } : i === 3 ? { unpriced: true, cost: 0 } : {}));
     const b = await run(tasks, tasks.map((t) => summary(t)));
-    assert.equal(b.count('kpis', '.kpi'), 4);
+    assert.equal(b.count('kpis', '.kpi'), 6);
+    assert.equal(b.byId('deep-body').children.length, 4);
     assert.equal(b.count('heat-ov', 'polygon.hex'), 84);
-    ['performance', 'analytics', 'projects', 'memory', 'sessions', 'overview'].forEach(b.open);
-    assert.equal(b.count('heat-perf', 'polygon.hex'), 84);
+    b.open('performance');
+    assert.deepEqual([b.count('heat-perf', 'polygon.hex'), b.count('heat-ov', 'polygon.hex')], [84, 0], 'only the tab on screen holds its drawings');
+    ['analytics', 'projects', 'memory', 'sessions', 'overview'].forEach(b.open);
+    assert.deepEqual([b.count('heat-perf', 'polygon.hex'), b.count('heat-ov', 'polygon.hex')], [0, 84]);
     assert.doesNotMatch(b.visible(), /NaN|undefined|Infinity/);
     b.open('analytics');
     if (n >= 3) assert.ok(b.count('corr', 'circle.bubble') > 0);
@@ -95,7 +98,7 @@ test('the controls redraw: metric pills, a picked day, waterfall breakdown and m
   assert.match(b.byId('kpis').textContent, /6 priced/);
   b.open('analytics');
   for (let i = 0; i < 3; i++) b.byId('wf-by').children[i].click();
-  assert.match(b.byId('wf-cost-note').textContent, /No input, output or cache cost breakdown/);
+  assert.match(b.byId('wf-cost-note').textContent, /one total per session\. Overview splits it/);
   assert.equal(b.count('corr-scatter', 'circle.dotp'), 6, 'the strongest pair is drawn before any click');
   const bubble = b.byId('corr').querySelectorAll('circle.bubble').find((n) => n.attrs['data-x'] === 'cost' && n.attrs['data-y'] === 'turns');
   b.byId('corr').fire('click', { target: bubble });
@@ -106,6 +109,76 @@ test('the controls redraw: metric pills, a picked day, waterfall breakdown and m
   assert.equal(b.byId('corr-group').hidden, false);
   assert.ok(b.count('corr', 'circle.bubble') > 0);
   assert.doesNotMatch(b.visible() + b.byId('day-ov').textContent + b.byId('corr-scatter').textContent, /NaN|undefined/);
+});
+
+test('the 7-day chart is measured once the insight and the picked day are in place', async () => {
+  const tasks = Array.from({ length: 6 }, (_, i) => task(i));
+  const b = await run(tasks, tasks.map((t) => summary(t)));
+  const rail = b.byId('rail-ov'), insight = b.byId('ins-heat-ov'), facts = b.byId('day-ov'), append = rail.append, seen = [];
+  rail.append = function (...items) {
+    for (const n of items) if (n.className === 'week-box') n.getBoundingClientRect = () => { seen.push([insight.textContent !== '', facts.textContent !== '']); return { width: 900, height: 300 }; };
+    return append.apply(this, items);
+  };
+  for (const picked of [false, true]) {
+    if (picked) { b.byId('heat-ov').fire('click', { target: b.byId('heat-ov').querySelectorAll('polygon.hex')[83] }); b.page.flush(); }
+    seen.length = 0;
+    insight.textContent = '';
+    b.byId('metric-ov').children[0].click();
+    assert.ok(seen.length > 0);
+    assert.deepEqual(seen[0], [true, picked], picked ? 'with a day picked' : 'no day picked');
+  }
+});
+
+test('matrix cells are 38 wide up to 5 a side, and 26 to 30 beyond that', async () => {
+  const { correlogram, intensity } = await visuals();
+  const side = (tree) => tagged(tree, 'rect')[0][1].width;
+  const fields = (n) => Array.from({ length: n }, (_, i) => ['f' + i, 'F' + i]);
+  const grid = (rows, cols) => side(intensity(fields(rows).map((f) => f[1]), fields(cols), fields(rows).map(() => fields(cols).map(() => null)), {}));
+  for (const [n, width] of [[1, 38], [5, 38], [6, 30], [9, 30], [10, 28], [20, 26]]) {
+    assert.equal(side(correlogram([], fields(n)).tree), width, `correlogram ${n}`);
+    assert.equal(grid(1, n), width, `intensity 1 x ${n}`);
+    assert.equal(grid(n, 1), width, `intensity ${n} x 1`);
+  }
+});
+
+test('a change needs a window before it, and more is only good where more is better', async () => {
+  const { trend } = await visuals();
+  for (const [args, text, tone] of [
+    [[5, null, 1], 'no prior period', ''], [[null, 5, 1], 'no prior period', ''],
+    [[0, 0, -1], '→ no change', ''], [[3, 0, -1], '▲ from 0', 'bad'], [[3, 0, 1], '▲ from 0', 'ok'],
+    [[12, 10, -1], '▲ 20%', 'bad'], [[8, 10, -1], '▼ 20%', 'ok'], [[12, 10, 0], '▲ 20%', ''], [[0, 10, 1], '▼ 100%', 'bad'],
+    [[1000.4, 1000, 1], '→ no change', ''], [[1001, 1000, 1], '▲ 0.1%', 'ok'], [[1000, 1, 1], '▲ >999%', 'ok'],
+    [[.95, .9, 1, true], '▲ 5 pts', 'ok'], [[.5, 0, 1, true], '▲ 50 pts', 'ok'],
+  ]) assert.deepEqual(trend(...args), { text, tone }, JSON.stringify(args));
+});
+
+const usage = (extra) => ({ tokens: { input: 100, output: 50, cacheRead: 800, cacheWrite: 100 }, cost: { input: .1, output: .2, cacheRead: .3, cacheWrite: .4, saved: 2 }, cold: 1, replies: 4, unpriced: 0, edited: 3, guard: { secrets: 1, destructive: 2, reads: 5 }, ...extra });
+test('the KPI totals count what was recorded, and a share without a record is null, not 0', async () => {
+  const { totals } = await visuals();
+  const row = (extra) => ({ cost: 1, minutes: 2, turns: 3, shrunk: 10, checkpoints: 1, loops: 1, kinds: { test: { before: 100, after: 25 } }, usage: usage(), ...extra });
+  const t = totals([row(), row({ cost: null, shrunk: null, checkpoints: null, loops: null, kinds: null, usage: null })]);
+  assert.deepEqual([t.sessions, t.priced, t.cost, t.measured, t.hit, t.cut, t.blocked, t.reads, t.edited], [2, 1, 1, 1, .8, .75, 4, 5, 3]);
+  assert.equal(t.stable.toFixed(3), '0.889');
+  const none = totals([]);
+  assert.deepEqual([none.hit, none.stable, none.cut, none.cost, none.blocked], [null, null, null, 0, 0]);
+});
+
+test('the cards compare with the window before, show the token split, and open their tab with the same filters', async () => {
+  const tasks = [task(1, { cost: 3 }), task(3, { cost: 3 }), task(9, { cost: 2 }), task(11, { cost: 2 })];
+  const b = await run(tasks, tasks.map((t) => summary(t, { usage: usage() })));
+  const text = (id) => b.byId('kpis').querySelector('[data-kpi="' + id + '"]').textContent;
+  assert.match(text('spend'), /30dno prior period\$10\.00/);
+  b.page.document.querySelector('[data-period="7"]').click(); b.page.flush();
+  assert.match(text('spend'), /7d▲ 50%\$6\.00.*Input 10%Output 20%Cache write 40%Cache read 30%.*Cache savings est\.\$4\.00/);
+  assert.match(text('cache'), /→ no change80%/);
+  assert.match(text('guard'), /Protected · Guard8 threats blocked|Protected · Guard8threats blocked/);
+  assert.match(text('graph'), /Not recorded—/);
+  b.page.document.querySelector('[data-period="0"]').click(); b.page.flush();
+  assert.match(text('spend'), /Allno prior period/, 'all time has no window before it');
+  b.page.document.querySelector('[data-period="7"]').click(); b.byId('projects').value = 'alpha'; b.byId('projects').fire('change'); b.page.flush();
+  b.byId('kpis').querySelector('[data-kpi="sessions"]').click(); b.page.flush();
+  assert.equal(b.byId('tab-sessions').hidden, false);
+  assert.deepEqual([b.byId('s-project').value, b.byId('s-days').value, b.byId('s-has-active').checked], ['alpha', '7', false]);
 });
 
 test('session titles stay text: a script tag never becomes markup', async () => {
@@ -119,7 +192,7 @@ test('session titles stay text: a script tag never becomes markup', async () => 
 test('the page is one self-contained file whose sidebar moves the page and whose logo has no white box', async () => {
   const b = await run([task(0)], []);
   const css = /<style>([\s\S]*?)<\/style>/.exec(b.html)[1];
-  assert.match(css, /\.site-wrap\{--sb-w:68px;display:grid;grid-template-columns:var\(--sb-w\) minmax\(0,1fr\)/);
+  assert.match(css, /\+\.right\{margin-left:var\(--menu-w\)\}/);
   assert.doesNotMatch(css, /margin-left:-|body\{[^}]*overflow:hidden|main\{[^}]*overflow:hidden/);
   const logo = /\.logo\{[^}]*\}/.exec(css)[0];
   assert.doesNotMatch(logo, /background|padding|border/);
@@ -141,7 +214,7 @@ test('saved waterfall and bubble charts draw, and one saved without a second fie
   assert.ok(b.byId('card').children.length > 3);
 });
 
-test('a memory state fills the pipeline columns, the digest, the bell and the debt count', async () => {
+test('a memory state fills the pipeline columns, the status card, the bell and the debt count', async () => {
   const state = JSON.stringify({
     session: 'sess', persona: 'mentor', memory: 'on', reason: 'default', backend: 'jsonl',
     tree: [{ depth: 0, status: 'active', title: 'the goal' }, { depth: 1, status: 'done', title: 'step done' }, { depth: 1, status: 'active', title: 'step now' },
@@ -156,6 +229,8 @@ test('a memory state fills the pipeline columns, the digest, the bell and the de
   assert.match(columns[2], /step failed/);
   assert.match(columns[3], /step done/);
   assert.doesNotMatch(columns.join(''), /the goal/);
+  assert.equal(b.byId('side').querySelectorAll('#digest').length, 0, 'the sidebar holds no digest');
+  assert.equal(b.byId('status').textContent, 'Guard: mentor');
   assert.match(b.byId('digest').textContent, /Guard · mentor.*jsonl · on \(default\).*25% · 1\/4 steps/);
   assert.match(b.byId('bell').title, /ReCAP plan is active/);
   assert.match(b.byId('nav-tabs').textContent, /Debt Notes1/);
@@ -305,4 +380,31 @@ test('every insight follows the project and the period, and a hostile name in on
   b.open('overview');
   assert.match(b.byId('ins-peak-ov').textContent, /<img src=x/);
   assert.equal(b.byId('main').querySelectorAll('img').length, 0);
+});
+
+test('the status dot is green only while the guard is on, and an insight keeps its whole decision', async () => {
+  for (const [tasks, says, ok] of [[[], 'Guard: not recorded', false], [[task(0, { level: 'off' })], 'Guard: off', false], [[task(0)], 'Guard: on', true]]) {
+    const pill = (await run(tasks, [])).byId('status');
+    assert.deepEqual([pill.textContent, pill.classList.contains('ok')], [says, ok]);
+  }
+  const b = await run([task(0), task(1)], []);
+  const line = b.byId('ins-kpis').children[0];
+  assert.equal(line.getAttribute('popovertarget'), 'note');
+  assert.match(line.getAttribute('data-tip'), /\n→ Decision: \S/);
+});
+
+test('one project, or a session opened from another tab, has a way back; a top tab has none', async () => {
+  const t = task(0), b = await run([t, task(1, { project: 'beta' })], [summary(t)]);
+  const crumb = b.byId('crumb'), B = b.page.window.bandana;
+  assert.equal(crumb.hidden, true);
+  B.choose('beta'); b.page.flush();
+  assert.match(crumb.textContent, /All projects/);
+  crumb.click(); b.page.flush();
+  assert.deepEqual([B.project(), crumb.hidden], ['', true]);
+  B.go('sessions', true); b.page.flush();
+  assert.match(crumb.textContent, /Overview/);
+  crumb.click(); b.page.flush();
+  assert.deepEqual([b.byId('tab-overview').hidden, crumb.hidden], [false, true]);
+  b.open('sessions');
+  assert.equal(crumb.hidden, true);
 });

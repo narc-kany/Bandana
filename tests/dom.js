@@ -134,7 +134,7 @@ async function run(tasks, sessions, state = '', saved = null, { api, noStorage, 
     page.calls = [];
     page.globals.fetch = async (url, options = {}) => {
       page.calls.push([options.method || 'GET', url, options.body && JSON.parse(options.body), options.headers]);
-      const body = api(url, options);
+      const body = await api(url, options);
       return { status: body ? 200 : 404, headers: { get: () => null }, json: async () => structuredClone(body || { ok: false, error: 'not found' }) };
     };
   }

@@ -81,8 +81,8 @@ export const CURVES = String.raw`(function () {
     if (!sum(keys, function (k) { return most[k] })) { svg('text', { x: W / 2, y: TALL / 2, 'text-anchor': 'middle', 'class': 'empty-chart' }, box).textContent = 'Nothing recorded in this window'; return }
 
     var x = function (i) { return n > 1 ? left + 8 + i * (right - left - 16) / (n - 1) : (left + right) / 2 }, y = function (k, v) { return BASE - v / (most[k] || 1) * (BASE - TOP) }
-    B.tree(['defs', {}, ['pattern', { id: 'dots', width: 14, height: 14, patternUnits: 'userSpaceOnUse' }, ['circle', { cx: 2, cy: 2, r: 1, 'class': 'grid-dot' }]],
-      ['filter', { id: 'lift', x: '-5%', y: '-20%', width: '110%', height: '140%' }, ['feDropShadow', { dx: 0, dy: 2, stdDeviation: 3, 'flood-opacity': .22 }]]], box)
+    B.tree(['defs', {}, ['pattern', { id: 'dots', width: 14, height: 14, patternUnits: 'userSpaceOnUse' }, ['circle', { cx: 2, cy: 2, r: 1, 'class': 'grid-dot' }]]
+    ].concat(keys.map(function (k) { return ['linearGradient', { id: 'curve-' + k, x2: 0, y2: 1 }, ['stop', { 'stop-color': LAYERS[k][1], 'stop-opacity': .55 }], ['stop', { offset: 1, 'stop-color': LAYERS[k][1], 'stop-opacity': .04 }]] })), box)
     svg('rect', { x: left, y: TOP - 14, width: right - left, height: BASE - TOP + 14, fill: 'url(#dots)' }, box)
     ;[0, .5, 1].forEach(function (k) {
       var at = BASE - k * (BASE - TOP)
@@ -101,7 +101,7 @@ export const CURVES = String.raw`(function () {
       // One bucket alone has no line through it: its sides fall straight to the baseline.
       if (n === 1) at = [[x(0) - 36, BASE], at[0], [x(0) + 36, BASE]]
       var line = V.smooth(at), hold = function (parent) { var g = svg('g', { 'class': 'layer' + (curve.off[k] && !single ? ' off' : ''), 'data-layer': k }, parent); group[k] = (group[k] || []).concat(g); return svg('g', { 'class': rise ? 'raise l' + li : '' }, g) }
-      svg('path', { d: line + 'L' + at[at.length - 1][0].toFixed(1) + ',' + BASE + 'L' + at[0][0].toFixed(1) + ',' + BASE + 'Z', fill: LAYERS[k][1], filter: 'url(#lift)' }, hold(fills))
+      svg('path', { d: line + 'L' + at[at.length - 1][0].toFixed(1) + ',' + BASE + 'L' + at[0][0].toFixed(1) + ',' + BASE + 'Z', fill: 'url(#curve-' + k + ')' }, hold(fills))
       svg('path', { d: line, stroke: LAYERS[k][1], 'class': 'edge' }, hold(edges))
     })
     if (!single) keys.forEach(function (k) {
@@ -125,12 +125,14 @@ export const CURVES = String.raw`(function () {
       if (d.shrunk) tip.append(h('div', 'tip-date', 'Shrink kept out ' + B.tok(d.shrunk) + ' est.'))
       tip.append(h('div', 'tip-date', s.id ? 'Click to open the session' : d.count ? 'Click to filter to this day' : 'No session'))
       tip.hidden = false
-      var wide = box.getBoundingClientRect().width || W, half = (tip.offsetWidth || 0) / 2
-      tip.style.left = Math.max(half, Math.min(wide - half, x(i) / W * wide)) + 'px'; tip.style.top = Math.min.apply(null, keys.map(function (k) { return y(k, d[k]) }).concat([BASE - 40])) + 'px'
+      var at_ = fit(), half = (tip.offsetWidth || 0) / 2
+      tip.style.left = Math.max(half, Math.min(at_.wide - half, at_.left + x(i) * at_.scale)) + 'px'; tip.style.top = at_.top + Math.min.apply(null, keys.map(function (k) { return y(k, d[k]) }).concat([BASE - 40])) * at_.scale + 'px'
     }
     function hide() { cross.classList.remove('on'); tip.hidden = true }
     function follow() { var s = b.slots[at]; if (s.id) B.openSession(s.id); else if (data[at].count && B.day() !== s.day) B.setDay(s.day) }
-    function near(e) { var r = box.getBoundingClientRect(); return n < 2 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * W - left - 8) / (right - left - 16) * (n - 1)))) }
+    // The sidebar scales the drawing after it was made: where it lies in its box, and how large.
+    function fit() { var r = box.getBoundingClientRect(), wide = r.width || W, tall = r.height || TALL, scale = Math.min(wide / W, tall / TALL); return { x: r.left, wide: wide, scale: scale, left: (wide - W * scale) / 2, top: (tall - TALL * scale) / 2 } }
+    function near(e) { var f = fit(); return n < 2 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((e.clientX - f.x - f.left) / f.scale - left - 8) / (right - left - 16) * (n - 1)))) }
     box.onpointermove = function (e) { show(near(e)) }
     box.onpointerleave = box.onblur = hide
     box.onclick = function (e) { show(near(e)); follow() }
@@ -173,6 +175,7 @@ export const CURVES = String.raw`(function () {
     list.forEach(function (s, i) { s.fill = s.other ? COLORS[8] : COLORS[i % 9]; s.tag = !s.est ? 'recorded' : s.est === s.n ? 'est.' : 'part est.' })
     return { list: list, left: left, sessions: rows.length }
   }
+  B.peakBy = function (by, metric) { peak.by = by; peak.metric = metric }
   function flat() { return peak.view ? peak.view === '2d' : window.innerWidth < 480 || window.matchMedia('(prefers-reduced-motion: reduce)').matches }
 
   function drawPeak(where) {
@@ -190,7 +193,7 @@ export const CURVES = String.raw`(function () {
     var width = Math.max(200, Math.round(stage.getBoundingClientRect().width) || 300), R = Math.max(56, Math.min(105, width / 2 - 44)), H = R * 1.4
     // Same slices, same size: move what is there, so the change is seen. Otherwise build it again.
     var shape = JSON.stringify([two, width, list.map(function (s) { return s.label })]), was = built[where], calls
-    if (two || !was || was.shape !== shape || !list.length) {
+    if (two || !was || was.shape !== shape || !list.length || !stage.firstChild) {
       stage.textContent = ''; was = built[where] = { shape: shape, slices: [] }
       if (two && list.length) B.tree(V.columns(list.map(function (s) { return { short: share(s), fill: s.fill, tip: s.label + ': ' + W[1](s.value) + ' (' + s.tag + ')' } }), ratios, width), stage)
       if (!two && list.length) {
@@ -249,8 +252,9 @@ export const CURVES = String.raw`(function () {
     byId('peak-list-' + where).addEventListener('focusin', function (e) { if (this.onpointerover) this.onpointerover(e) })
     ;['by', 'metric'].forEach(function (key) { byId('peak-' + key + '-' + where).addEventListener('change', function (e) { peak[key] = e.target.value; drawPeak(where) }) })
   })
-  var before = B.views.overview
-  B.views.overview = function () { before(); drawPeak('ov') }
+  // A tour does not go on behind another tab.
+  B.shown.push(function () { peak.tour = false; clearTimeout(peak.timer) })
+  B.late.overview.push(function () { drawPeak('ov') })
   B.redraw.push(function () { drawPeak('an') })
   B.render()
 })()`
