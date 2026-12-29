@@ -5,7 +5,7 @@ description: >
   security, missing tests, over-engineering. Use for "review this",
   "review my PR", "is this over-engineered".
 argument-hint: "[staged|HEAD|branch|PR|path...]"
-license: MIT
+license: FSL-1.1-ALv2
 ---
 
 # Bandana Review

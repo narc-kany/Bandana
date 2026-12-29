@@ -3,7 +3,7 @@ name: bandana-persona
 description: "List, preview or switch Bandana reply personas. Run only when the user types /bandana-persona."
 argument-hint: "[list|status|<name> [level]|default <name>|preview <name>|off|reset]"
 disable-model-invocation: true
-license: MIT
+license: FSL-1.1-ALv2
 ---
 
 # Bandana Persona

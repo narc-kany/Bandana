@@ -7,7 +7,7 @@ description: >
   "bandana debt", "list tradeoffs", "what did bandana defer", "list the
   shortcuts", or /bandana-debt.
 argument-hint: "[marker|path] [save]"
-license: MIT
+license: FSL-1.1-ALv2
 disable-model-invocation: true
 ---
 

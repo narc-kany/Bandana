@@ -5,7 +5,7 @@ description: >
   benchmark results and the output filter's running totals. One-shot read-only
   card. Use for /bandana-gain, "what does bandana save", "bandana impact",
   "bandana benchmark", or "bandana stats".
-license: MIT
+license: FSL-1.1-ALv2
 disable-model-invocation: true
 ---
 

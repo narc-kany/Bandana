@@ -5,7 +5,7 @@ description: >
   docs, CI, license. Use for "audit this codebase", "release readiness",
   "find bloat", "what can I delete".
 argument-hint: "[path] [full|code|project|release]"
-license: MIT
+license: FSL-1.1-ALv2
 ---
 
 # Bandana Audit

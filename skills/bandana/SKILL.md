@@ -5,7 +5,7 @@ description: >
   coding tasks, and for "bandana", "pragmatic", "minimal diff", "simplest
   solution", "yagni", over-engineering or bloat. Levels: lite, full, ultra.
 argument-hint: "[lite|full|ultra|off] | default <level> | mem <verb> | persona <name> [level] | band | shrink | groundhog | troopers"
-license: MIT
+license: FSL-1.1-ALv2
 ---
 
 # Bandana: Pragmatic Architect

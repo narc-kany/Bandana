@@ -5,7 +5,7 @@ description: >
   shrink, groundhog, configuration, and update steps. One-shot display; changes
   no mode or files. Use for /bandana-help, "bandana help", or "how do I use
   bandana".
-license: MIT
+license: FSL-1.1-ALv2
 disable-model-invocation: true
 ---
 

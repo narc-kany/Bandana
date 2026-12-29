@@ -5,7 +5,7 @@ description: >
   isolated worktree, tests, PR, then rounds of fresh review. Never merges.
   Use only when the user types /bandana-task-to-pr or asks for "task to PR".
 argument-hint: "[task text | #issue | pipeline id]"
-license: MIT
+license: FSL-1.1-ALv2
 ---
 
 # Bandana Task to PR
