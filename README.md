@@ -9,10 +9,10 @@
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-5c6b3a?style=flat-square)](./LICENSE)
 [![Runtime: Node.js, 0 npm deps, 0 MCP](https://img.shields.io/badge/Node.js-0_npm_deps_·_0_MCP-5c6b3a?style=flat-square)](#privacy-network-and-uninstall)
 [![12 agent harnesses](https://img.shields.io/badge/harnesses-12-5c6b3a?style=flat-square)](#12-harnesses)
-[![40%+ smaller: 7 of 8 sampled outputs](https://img.shields.io/badge/40%25%2B_smaller-7_of_8_sampled_outputs-a3541a?style=flat-square)](#savings-and-benchmarks)
+[![40%+ smaller: 7 of 8 sampled outputs](https://img.shields.io/badge/40%25%2B_smaller-7_of_8_sampled_outputs-a3541a?style=flat-square)](#benchmarks)
 [![Dashboard: loopback only](https://img.shields.io/badge/dashboard-127.0.0.1_only-5c6b3a?style=flat-square)](#privacy-network-and-uninstall)
 
-[Quick Start](#quick-start) · [Savings & Benchmarks](#savings-and-benchmarks) · [Architecture](#architecture) · [How Features Work](#how-each-feature-works) · [Dashboard](#6-local-dashboard) · [12 Harnesses](#12-harnesses) · [Docs](#documentation)
+[Quick Start](#quick-start) · [Benchmarks](#benchmarks) · [Modes](#modes) · [Personas](#personas) · [Local Portal](#local-portal) · [Graph, Memory & ReCAP](#graph-memory-and-recap) · [Architecture](#architecture) · [12 Harnesses](#12-harnesses) · [Docs](#documentation)
 
 </div>
 
@@ -24,12 +24,12 @@ Bandana asks your coding agent to design the right fix, then ship it with the sm
 
 <div align="center"><img src="assets/readme-divider.svg" width="880" alt=""></div>
 
-## Savings and benchmarks
+## Benchmarks
 
-Bandana cuts **40% or more** in two places: long command output, and an audit repeated when nothing changed. Whole sessions save less, and the results depend on the model.
+Bandana cuts **40% or more** in two places: long shell, test and build output, and an audit repeated when nothing changed. On full coding tasks it wrote **27% fewer source lines, with 218 of 218 hidden checks passing**, the same checks the runs without it passed.
 
 <div align="center">
-<img src="assets/readme-metrics.svg" width="880" alt="99.1% smaller lockfile diff output, estimated. 48% fewer tokens for a repeat audit with nothing changed, measured. 27% fewer source lines and 11% fewer output tokens on Opus 5.6, measured over 16 pairs.">
+<img src="assets/readme-metrics.svg" width="880" alt="98.5% smaller output for 450 passing tests, estimated. 48% fewer tokens for a repeat audit with nothing changed, measured on an earlier build. 27% fewer source lines with 218 of 218 hidden checks passed, and 11% fewer output tokens, on Opus 5.6, measured over 16 pairs.">
 </div>
 
 ### Before and with Bandana
@@ -40,36 +40,229 @@ Bandana cuts **40% or more** in two places: long command output, and an audit re
 | Build log | 5,891 tokens | 2,083 tokens | **-64.7%** | Estimated |
 | First whole read of a large file | 1,416 tokens | 56 tokens | **-96%** | Estimated |
 | Find one function by name | 4,396 tokens | 16 tokens | **-99.6%** | Estimated upper limit |
-| Repeat an audit, nothing changed | 90,309 tokens | 47,211 tokens | **-48%** | Measured, 6 pairs |
+| Repeat an audit, nothing changed | 90,309 tokens | 47,211 tokens | **-48%** | Measured, 6 pairs, Haiku 5.5, earlier build |
 | Resume a plan after compaction | You explain it again | About 144 tokens | – | Size only |
-| Context for a new subagent | Its prompt only | Up to 500 tokens of related files and fixes | – | Budget only |
+| Context for a new trooper (subagent) | Its prompt only | Up to 500 tokens of related files and fixes | – | Budget only |
 | Same command failing the same way | Nothing points it out | A warning on the second failure | – | Saving not measured |
 | MCP tool schemas added | Depends on the server | 0, there is no MCP server | – | By design |
 
-Estimated figures are characters divided by 4. The function lookup assumes the agent would have read the whole file.
+Estimated figures are characters divided by 4. The function lookup assumes the agent would have read the whole file. These are savings on single actions, not on a whole session.
 
-### Whole sessions
+### Whole sessions on Opus 5.6
 
-| Paired test | Result with Bandana |
-|:--|:--|
-| **Opus 5.6**, 8 coding tasks, 16 pairs | 27% fewer source lines in both rounds. 11% fewer output tokens on average (20% in one round, 3% in the other) and 11% fewer total tokens. Cost and time were ties (-4%). Both sides passed all 218 hidden checks. |
-| **Haiku 5.5**, fresh task, 8 pairs, earlier build | 11.6% more total tokens at the same cost. |
-| **Haiku 5.5**, repeated audits, 6 pairs, earlier build | 37.3% more total tokens and 47.8% higher cost. |
+Eight coding tasks, two paired runs each (16 pairs), Guard mode against no plugin:
+
+| Per run, on average | Change with Bandana | Round 1 | Round 2 |
+|:--|--:|--:|--:|
+| Source lines added, without tests | **-27%** | -27% | -27% |
+| Output tokens | **-11%** | -20% | -3% |
+| Total tokens, cache included | **-11%** | -14% | -7% |
+| Cost | -4%, a tie | -8% | -1% |
+| Wall time | -4%, a tie | +14% | -17% |
+| Hidden checks passed | 218 of 218 on both sides | | |
+
+Only the source-line result repeated in both rounds. Results depend on the model and build: earlier-build sessions on Haiku 5.5 used more tokens with Bandana, and those figures are in the drawer below.
+
+### What Bandana intentionally leaves untouched
+
+- **Source diffs stay intact (0% trimmed).** Every hunk of real code is kept, so the agent never edits blind. Only lockfile, generated and whitespace-only hunks become one line, and a diff is cut only above 40,000 characters.
+- **Failed command output stays intact.** Bandana does not trim compiler errors and stack traces. Claude Code itself saves output above about 30,000 characters to a file, before Bandana sees it.
+- **Startup text is friendly to the prompt cache.** The rules come first and hold no date or session ID. Two session starts gave byte-identical text until a project file changed. The code map, graph and notes come after the rules, so a change there leaves the start of the prompt reusable. The effect on cost was not measured on its own.
+- **The right mode for the job.** Guard and Strict are built for multi-step coding. For a quick question, `/bandana lite` turns the guards off, and `/bandana off` also removes the rules text.
 
 <details>
-<summary><b>Where the savings stop</b></summary>
+<summary><b>Earlier-build benchmarks and known edge cases</b></summary>
 
 <br>
 
-- Bandana adds text of its own: about 2,151 tokens per request in the Haiku test. For a quick question, use `/bandana off`.
-- An audit after a one-file edit (Delta) used 86% more tokens than asking again.
-- Source diffs are kept whole on purpose, so they save 0%.
-- Failed commands are not trimmed. Claude Code itself saves output above about 30,000 characters, before Bandana sees it.
-- Session start text is byte-identical between sessions until a file changes, so the provider's prompt cache can reuse it. The effect of this was not measured on its own.
+Measured on Haiku 5.5 with an earlier build:
+
+| Paired test | Total tokens | Cost |
+|:--|--:|--:|
+| Fresh task, 8 pairs | +11.6% | Equal (-0.1%) |
+| Repeated audits, 6 pairs | +37.3% | +47.8% |
+| Audit after a one-file edit (Delta), against asking again, 6 pairs | +86% | Not reported separately |
+
+- That build added about 2,151 tokens to each request: its rules plus the skill, agent and command descriptions.
+- The -48% repeat audit in the table above comes from the same repeated-audit sessions. That one step got cheaper while the whole session cost more.
+- After an edit, ask the main chat again instead of using Delta.
 
 </details>
 
 [Full Benchmarks & Methodology](docs/benchmarks-and-effectiveness.md) · Run `/bandana-gain` for the figures from your own machine.
+
+<div align="center"><img src="assets/readme-divider.svg" width="880" alt=""></div>
+
+## Modes
+
+<kbd>/bandana lite</kbd> <kbd>/bandana full</kbd> <kbd>/bandana ultra</kbd> <kbd>/bandana off</kbd>
+
+A mode sets how strictly the agent follows the rules and which local checks run.
+
+| | Off | Lite | Guard (`full`, default) | Strict (`ultra`) |
+|:--|:--|:--|:--|:--|
+| **Use it for** | Quick questions, plain agent | The code as asked | Daily work | Requests that may be too large |
+| **Guidance** | None | Builds what you asked and names a cheaper option in one line | Applies the full solution ladder, smallest complete fix first | Questions parts the need does not justify, then works as Guard |
+| **Output shrink starts at** | Off | 20,000 characters | 12,000 characters | 6,000 characters |
+| **Shrink keeps** | Everything | First and last 100 lines, 60 error blocks | First and last 60 lines, 40 error blocks | First and last 25 lines, 30 error blocks |
+| **Destructive commands** | Not checked | Not checked | Asks you first | Asks you first |
+| **`.env` and credential files** | Not checked | Not checked | Refused | Refused |
+| **First whole read of a large file** | Passes | Passes | Refused once, with line ranges | Refused once, with line ranges |
+| **Test gate at `Stop`** | Off | Off | Sends risky, untested logic back once | Sends risky, untested logic back once |
+| **Background recording** | On | On | On | On |
+
+- **Off still records.** Memory, the Knowledge Graph and subagent logs have their own switches, and saved plans, notes and graph facts can still reach the agent. Turn them off with `/bandana mem off` (memory and graph) and `BANDANA_AGENT_LOGS=0`. The warning about a repeated failure also runs in every mode; `/bandana groundhog off` stops it.
+- **Overrides.** Each guard has its own setting in `config.json` and its own environment variable. An active persona can replace the shrink values above, also in Off.
+- **Large file** means more than 50 KB or 500 lines. A second whole read passes.
+- **Hosts that cannot ask,** such as Codex, refuse a destructive command instead.
+
+**Switching.** `bandana-mode-tracker.js` reads the command at `UserPromptSubmit` and saves one word in a file for that project. The guard, shrink and test-gate hooks read the file each time they run, so a switch works mid-session without a restart. The mode survives a compaction. A new session starts in your default, which `/bandana default <mode>` changes. Two sessions open in the same project share the mode.
+
+[Guard modes guide](docs/guard-modes.md) · [Security guards guide](docs/security-guards.md)
+
+## Personas
+
+<kbd>/bandana-persona</kbd> lists, previews and switches personas. For example, `/bandana persona jev choice` switches one on and `/bandana persona off` turns it off.
+
+A persona changes how replies read and, through its shrink profile, how much command output the agent sees. It ranks below Bandana's rules, so it does not loosen a guard, the test gate or the code that gets built. There are 4 families and 11 levels.
+
+```mermaid
+flowchart LR
+  reg["registry.json<br/>4 families"] --> man["persona.json<br/>levels, shrink profile"]
+  man --> md["Level prompt<br/>one .md file"]
+  man --> js["bandana-persona.js<br/>check and resolve"]
+  md --> js
+  js --> voice["Reply rules, added at<br/>session start, compaction,<br/>switch, some subagents"]
+  js --> prof["bandana-shrink.js<br/>persona values replace<br/>the mode's values"]
+```
+
+The level's shrink values win over the family's, and the family's win over the mode's. The choice lasts for the session and survives a compaction. `/bandana persona default <family> <level>` keeps it for new sessions.
+
+| Family | Level | What it enforces | Shrink starts at | Pick it when | In the tests |
+|:--|:--|:--|--:|:--|:--|
+| **barbarian** | `barbarian` (default) | Answer first, then reason and next step, in short sentences. Code, numbers and negations stay exact. | 6,000 | You want shorter answers | Held, 6 of 6 |
+| | `berserker` | Fragments and lists, each fact said once. | 3,000 | You want terse bullets and use Sonnet | Did not hold on Haiku, 1 of 2 on Sonnet |
+| | `neanderthal` | Prose in Classical Chinese, technical text unchanged. | 3,000 | You read Classical Chinese and want to experiment | Did not hold |
+| **jev** | `noul` (default) | A table of single YES, NO or UNKNOWN checks with confidence and evidence. | 6,000 | You need a yes-or-no check | Held for questions |
+| | `choice` | 2 to 5 exclusive options with limits, one choice, evidence and next action. | 8,000 | You must pick between options | Held, 6 of 6 |
+| | `tribunal` | Facts, then a scored rubric, then a verdict. Confidence below 0.80 becomes `ESCALATE`. | 10,000 | Release gates, reviews, root causes | Held for questions |
+| **senator** | `senator` (default) | Up to 5 grouped questions with defaults when a request is unclear, then a short restatement and the work. | Not trimmed | You want unclear requests questioned, but do not rely on it | Asked no questions |
+| | `bernie` | Challenges each assumption, then waits for your yes on a Locked Specification before any change. | Not trimmed | Risky work that needs a written specification | Partly held |
+| **ste100** | `cadet` | Active voice, one point per sentence, at most 20 to 25 words. | Not trimmed | Mixed audiences | Held, 6 of 6 |
+| | `captain` (default) | Simplified Technical English: one word per meaning, one instruction per sentence. | 8,000 | Procedures and instructions | Partly held |
+| | `sully` | Sentences of 12 words or fewer, warnings first, then Status, Action, Verify. | 3,000 | Incident steps and runbooks | Partly held |
+
+Shrink values are characters of command output. Held means the style appeared in the live runs, mostly on Haiku with three runs per prompt. A persona adds 563 to 1,108 tokens per request, and no level saved tokens dependably.
+
+[Personas Guide](docs/personas.md)
+
+## Local Portal
+
+The portal is a local web page that shows what your sessions used and lets you act on Git, pull requests, checkpoints and invoices. Open it with `Dashboard` in the status band, or with `node hooks/bandana-analytics-server.js`.
+
+```mermaid
+flowchart LR
+  files[("Local files<br/>ledger, transcripts,<br/>notes, graph, agent logs,<br/>checkpoints, invoices,<br/>Git repos")]
+  files <--> srv["analytics-server<br/>127.0.0.1, random port"]
+  srv <-- "X-Bandana-Token" --> live["Live portal<br/>read and act"]
+  srv -- "Saved HTML" --> snap["Offline snapshot<br/>read-only file"]
+  files <--> band["Status band<br/>register.tsx"]
+  band -- "Dashboard button" --> srv
+```
+
+`bandana-analytics-server.js` uses only Node.js, listens on `127.0.0.1` and stops after 20 idle minutes. It checks the Host header on every request. Each server run makes a new `X-Bandana-Token`, which is needed for every change and for every read of Git data, task logs and the graph. `board.ts` builds the page from the view modules beside it in `hooks/band/`, such as `charts.ts`, `kg.ts`, `git.ts` and `invoices.ts`. The band draws itself in Claude Code and reads the local files without the server.
+
+| | Live portal | Offline snapshot |
+|:--|:--|:--|
+| **Opens from** | `http://127.0.0.1` with a random port | One HTML file, no server and no CDN |
+| **Git & Issues** | Stage, commit, push, pull, resolve conflicts, work on issues | Cached commits and conflicts |
+| **PR Pipeline** | Approve, reopen findings, stop, merge | Read-only view |
+| **Checkpoints** | Create, compare, roll back | Cached list |
+| **Knowledge Graph** | Any project, search and 2-hop view | Latest recorded session, up to 80 nodes |
+| **Invoices** | Create, issue, export | Not available |
+
+### Portal views
+
+| View | What you see and do |
+|:--|:--|
+| **Overview** | KPI cards for spend, token efficiency, prompt cache, sessions, guard and graph. Press a card to open its view. |
+| **Performance**, **Analytics & charts** | Speed, activity, cost and token charts, each Analytics chart with an insight. Filter by project and period. |
+| **Projects**, **Memory & ReCAP** | All sessions by project, and saved notes with the open plan. |
+| **Sessions** | Search sessions and read the task log. The next three rows are part of this view. |
+| Sessions: **Checkpoints & rollback** | [Save, compare and restore files](docs/checkpoints-and-rollback.md). A rollback takes a backup first. |
+| Sessions: **Git & Issues** | [Status, diff, commit, push, branches, stash, conflicts, issues and pull requests](docs/git-and-hosts.md). |
+| Sessions: **PR Pipeline** | [Follow a task to its pull request](docs/task-to-pr.md), approve the plan and merge. |
+| **Agents** | [Subagent runs](docs/agents-workbench.md) on a timeline, a reuse cache marked Fresh, Delta or Stale, and prompt templates. |
+| **Knowledge Graph** | Pick a project first, then explore its files, errors and fixes, and copy a context slice. |
+| **Invoices** | [Turn recorded sessions into an invoice](docs/invoices.md). Print it, or export HTML, CSV or JSON. |
+
+The sidebar is a compact rail of icons that opens when you point at it, and a pin keeps it open. The switch beside the pin changes between light and dark. Your browser remembers both. Building the page needs Node.js 22.18 or newer.
+
+[Dashboard & Analytics Guide](docs/dashboard-and-analytics.md)
+
+## Graph, Memory and ReCAP
+
+These three keep what a session learned, so it survives a compaction and reaches the next session. No model is called to record or rank anything, there is no embedding API, and there is no MCP server. The text they add to a prompt has a fixed budget.
+
+```mermaid
+flowchart TB
+  subgraph s1["1. Capture"]
+    direction LR
+    tool["PostToolUse, PostToolUseFailure,<br/>SessionEnd"] --> kgc["kg-capture"]
+    stop["Stop"] --> memc["mem-capture"]
+    pre["PreCompact"] --> prec["precompact"]
+  end
+  subgraph s2["2. Store, after bandana-redact.js"]
+    direction LR
+    g[("Knowledge Graph")]
+    n[("Project notes")]
+    p[("ReCAP plan tree")]
+  end
+  subgraph s3["3. Rank"]
+    direction LR
+    bm["BM25"] --> ppr["Personalized PageRank<br/>with time decay"] --> pack["Pack into budget"]
+    rec["BM25 + 1 hop"]
+  end
+  subgraph s4["4. Add to the prompt"]
+    direction LR
+    ss["SessionStart"]
+    sa["SubagentStart"]
+    up["UserPromptSubmit"]
+  end
+  kgc --> g
+  prec --> g
+  memc --> g
+  memc --> n
+  g --> bm
+  n --> rec
+  pack --> ss
+  pack --> sa
+  bm -- "one fix hint" --> up
+  rec --> ss
+  p --> ss
+  p --> up
+```
+
+| | Knowledge Graph | Project memory | ReCAP |
+|:--|:--|:--|:--|
+| **Script** | `bandana-kg.js` | `bandana-mem.js` | `bandana-recap.js` |
+| **Problem it solves** | "What depends on this file, and how was this error fixed?" | "What did we decide, and what is still open?" | "Which step of the long task are we on?" |
+| **Captures** | Files, symbols, commands, errors, fixes, decisions, checkpoints, sessions and plan steps, with typed links | Decisions and facts you save, edited files, failed commands, open risks and `tradeoff:` comments | A goal, its steps, the result of each step and the active one |
+| **Written** | After each tool call, in the background | At `Stop`, or with `/bandana mem remember` | With `/bandana mem plan`, `push` and `pop` |
+| **Stored in** `<config>/mem/` | `<project>.kg.jsonl` | `<project>.jsonl` | A JSONL plan tree for each session |
+| **Reaches the agent** | New session: 350 tokens. After compaction: 750. Trooper start: 500. | At session start, about 400 tokens, and on `/bandana recall` | At session start, after compaction (about 144 tokens in the test) and as steps change |
+
+- **Storage.** JSONL is the default. `"mem": {"backend": "sqlite"}` moves the graph and notes to Node's built-in SQLite, and Bandana falls back to JSONL when SQLite is missing. `bandana-mem-verbs.js` holds the commands that edit notes and plans, and `bandana-mem-super.js` the deeper recall in three stages.
+- **Ranking.** BM25 finds the starting points, together with files changed in Git, files of the session and open errors. Personalized PageRank then spreads weight along the links. A link loses half its weight every 14 days, or 45 days for fixes and rejected decisions. Imports do not decay.
+- **Progressive disclosure.** Facts for the best nodes come first, then a short list of ids the agent can open.
+- **Fixes.** When a failed command passes later, the error is linked to the files edited in between. If a prompt clearly matches an earlier fix, the agent gets one line about it, once per session.
+- **Cache-safe timing.** The graph adds its slice on startup, clear, compaction and trooper start, where the prompt changes anyway. It adds nothing on a resume. `bandana-precompact.js` tells the summary which plan step, checkpoint and persona to keep.
+- **Redaction.** Known key shapes are masked before a write. A random string without a label is stored as typed.
+- **Speed.** Loading a graph of 5,000 nodes and making a slice took a median of 60 ms.
+
+The tests check capture, ranking, budgets and redaction. Whether the agent solves tasks better with these was not measured.
+
+[Knowledge Graph](docs/knowledge-graph.md) · [Memory & ReCAP](docs/memory-and-recap.md)
 
 <div align="center"><img src="assets/readme-divider.svg" width="880" alt=""></div>
 
@@ -120,60 +313,9 @@ The wiring is in [`hooks/claude-band.json`](hooks/claude-band.json) and [`hooks/
 
 </details>
 
-## How each feature works
+## More features
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-#### [Output shrink](#1-output-shrink)
-
-Trims long test, build, JSON and log output by kind. Errors stay. The full text is kept for 24 hours.
-
-</td>
-<td width="50%" valign="top">
-
-#### [Knowledge Graph](#2-knowledge-graph)
-
-Records how files, commands, errors and fixes relate while you work, then gives the agent a small ranked slice.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### [Code map and loop breaker](#3-code-map-and-groundhog)
-
-Answers "where is this function" with a line range, and points out a command that keeps failing.
-
-</td>
-<td width="50%" valign="top">
-
-#### [Security guards](#4-security-guards-and-redaction)
-
-Asks before destructive commands, refuses to read secret files, and masks known key shapes in what it saves.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-#### [Task to PR, Troopers, personas](#5-task-to-pr-troopers-and-personas)
-
-Takes an issue to a reviewed pull request. You approve the plan and you do the merge.
-
-</td>
-<td width="50%" valign="top">
-
-#### [Local Dashboard](#6-local-dashboard)
-
-Shows cost, tokens, sessions, agents, Git, checkpoints and invoices on one local page.
-
-</td>
-</tr>
-</table>
-
-### 1. Output shrink
+### Output shrink
 
 ```mermaid
 flowchart LR
@@ -187,33 +329,11 @@ flowchart LR
   ctx -. "names the file" .-> file
 ```
 
-`bandana-shrink.js` uses fixed rules. In Guard mode it starts at 12,000 characters, keeps the first and last 60 lines, and keeps up to 40 error blocks. Light trims later and Strict trims earlier. The saved log is redacted; the trimmed text the agent reads is not.
+`bandana-shrink.js` uses fixed rules. The limits for each mode are under [Modes](#modes). The saved log is redacted; the trimmed text the agent reads is not.
 
 [Output shrink guide](docs/output-shrink.md)
 
-### 2. Knowledge Graph
-
-```mermaid
-flowchart LR
-  work["Edits, reads,<br/>commands, failures"] --> cap["kg-capture<br/>redact, no model"]
-  cap --> graphdb[("Typed graph<br/>JSONL or SQLite")]
-  graphdb --> bm["BM25<br/>text match"] --> ppr["Personalized PageRank<br/>with time decay"] --> pack["Pack into<br/>a token budget"]
-  pack --> a["New session: 350"]
-  pack --> b["After compaction: 750"]
-  pack --> c["Subagent start: 500"]
-```
-
-- **Nodes:** `file`, `symbol`, `command`, `error`, `fix`, `decision`, `checkpoint`, `session` and `recap_step`. It needs no ReCAP plan.
-- **Fixes:** when a failed command passes later, the error is linked to the files edited in between.
-- **Ranking:** a link loses half its weight every 14 days. For fixes and rejected decisions it is 45 days. Imports do not decay.
-- **Progressive disclosure:** facts for the best nodes come first, then a list of ids the agent can open.
-- **Speed:** loading a graph of 5,000 nodes and making a slice took a median of 60 ms.
-
-The tests check capture, ranking and redaction. Whether the agent solves tasks better with the graph was not measured.
-
-[Knowledge Graph guide](docs/knowledge-graph.md) · [Memory and ReCAP plans](docs/memory-and-recap.md)
-
-### 3. Code map and Groundhog
+### Code map and Groundhog
 
 `bandana-map.js` lists functions, classes, exports, scripts and test files at session start. Later lookups return only a location:
 
@@ -226,14 +346,9 @@ node hooks/bandana-map.js --file <path>    # outline of one file
 
 [Repo map and Groundhog guide](docs/repo-map-and-groundhog.md)
 
-### 4. Security guards and redaction
+### Security guards and redaction
 
-| Mode | Command | Guards | Use it for |
-|:--|:--|:--|:--|
-| **Light** | <kbd>/bandana lite</kbd> | Off | The code as asked, with a cheaper option named |
-| **Guard** (default) | <kbd>/bandana full</kbd> | On | Daily work |
-| **Strict** | <kbd>/bandana ultra</kbd> | On | Questioning the scope before code is written |
-| **Off** | <kbd>/bandana off</kbd> | Off | Plain agent behaviour |
+The first four run in Guard and Strict. See [Modes](#modes).
 
 - **Destructive commands** such as `rm -rf`, `git reset --hard`, `git push --force` and `git restore .` need your answer first.
 - **Secret files** such as `.env` and private keys are refused. The list is in `bandana-secret-files.js`.
@@ -246,7 +361,7 @@ node hooks/bandana-map.js --file <path>    # outline of one file
 
 [Security guards guide](docs/security-guards.md) · [Guard modes guide](docs/guard-modes.md)
 
-### 5. Task to PR, Troopers and personas
+### Task to PR and Troopers
 
 ```mermaid
 flowchart LR
@@ -267,27 +382,7 @@ flowchart LR
 | `trooper-builder` | Makes one small change in one or two files | Yes |
 | `trooper-reviewer` | Reviews a diff and reports problems | No |
 
-**Personas** change how replies read, not what gets built: `barbarian` (short), `ste100` (plain, active sentences), `jev` (verdicts and choices) and `senator` (questions first). A persona adds 563 to 1,108 tokens per request. In the tests some levels did not hold their style, `senator` among them, so read the [results by level](docs/personas.md) before you pick one.
-
 [Task to PR guide](docs/task-to-pr.md) · [Troopers and Tools guide](docs/troopers-and-tools.md) · [Reuse engine guide](docs/reuse-engine.md)
-
-### 6. Local Dashboard
-
-`bandana-analytics-server.js` serves the page on `127.0.0.1` with a random port and stops after 20 idle minutes. The page loads nothing from the internet. Open it with `Dashboard` in the status band, or with `node hooks/bandana-analytics-server.js`.
-
-| Tab | What you find there |
-|:--|:--|
-| **Overview** | Spend, token efficiency, prompt cache, sessions, guard and graph cards |
-| **Performance**, **Analytics** | Speed, activity, cost and token charts, each chart with an insight |
-| **Projects**, **Memory** | All sessions by project, and saved notes and plans |
-| **Sessions** | Task log, [checkpoints and rollback](docs/checkpoints-and-rollback.md), [Git and issues](docs/git-and-hosts.md), PR Pipeline |
-| **Agents** | [Subagent runs](docs/agents-workbench.md), reuse cache and prompt templates |
-| **Knowledge Graph** | Pick a project, then explore its files, errors and fixes |
-| **Invoices** | [Invoices](docs/invoices.md) from recorded sessions |
-
-The sidebar is a rail of icons that opens when you point at it. **Live mode** can save, commit and roll back. **Saved HTML** opens from `file://` without a server and is read-only.
-
-[Dashboard guide](docs/dashboard-and-analytics.md)
 
 <div align="center"><img src="assets/readme-divider.svg" width="880" alt=""></div>
 
@@ -313,7 +408,7 @@ claude --plugin-dir ./path/to/bandana
 
 | Command | What it does |
 |:--|:--|
-| <kbd>/bandana</kbd> `lite` `full` `ultra` `off` | Sets the mode: Light, Guard, Strict or off |
+| <kbd>/bandana</kbd> `lite` `full` `ultra` `off` | Sets the [mode](#modes): Lite, Guard, Strict or Off |
 | <kbd>/bandana-review</kbd> | Reviews a diff, branch or pull request |
 | <kbd>/bandana-audit</kbd> | Audits the whole project |
 | <kbd>/bandana-debt</kbd> | Lists deferred shortcuts |
