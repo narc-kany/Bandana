@@ -1,0 +1,18 @@
+{
+  "name": "bandana",
+  "version": "0.1.0",
+  "description": "Pragmatic Architect mode: the right fix with the smallest clear diff, plus review, audit and tradeoff-ledger skills.",
+  "author": {
+    "name": "Sivanesh S",
+    "url": "https://github.com/narc-kany"
+  },
+  "homepage": "https://github.com/narc-kany/Bandana",
+  "repository": "https://github.com/narc-kany/Bandana",
+  "license": "FSL-1.1-ALv2",
+  "keywords": [
+    "minimal-diff",
+    "code-review",
+    "audit",
+    "guardrails"
+  ]
+}
