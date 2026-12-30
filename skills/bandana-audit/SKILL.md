@@ -13,7 +13,7 @@ license: FSL-1.1-ALv2
 Audit the **code** and the **project** like an architect who just inherited it and owns the next release and on-call page. Priority: **correct → safe → reliable → tested → shippable → fast → lean**.
 
 ## Step 1: collect leads, then judge
-Search with the read-only file tools for: instruction files, large files and functions, possibly unused exports, duplicate names, `TODO`-style markers and package scripts. Treat each hit as a lead, not a finding: read that `file:line` before you report it.
+Search with the read-only file tools for: large files and functions, possibly unused exports, duplicate names, `TODO`-style markers and build tasks. Treat each hit as a lead, not a finding: read that `file:line` before you report it.
 
 ## Modes
 | Mode | Scope |
@@ -24,13 +24,13 @@ Search with the read-only file tools for: instruction files, large files and fun
 | **release** | Ship blockers, dirty tree, manifest parity, skipped tests, version and license consistency, rollback. |
 
 ## Rules
-- **No delegation:** run this yourself; do not hand it to another subagent.
-- **Read only.** No edits, installs, git changes, deploys or external writes. Run installed tests or linters only when they change no tracked file and hit no live service; else list under `Not checked`.
+- **Work alone:** do this yourself in the current conversation.
+- **Read only.** No edits, new dependencies, version control changes, deployments or external writes. Use the project's tests or linters only when they change no tracked file and hit no live service; else list under `Not checked`.
 - **Redact secrets:** `<redacted>` plus file and line.
 - Judge working code and config, never README promises or comments. Claim a check passed only if you ran it now.
 
 ## Map
-Note git status, README, manifests, lockfiles, CI, entry points (routes, CLI, jobs, hooks) and tests. State the assumed load, OS/runtime and distribution, and judge against that. Trace critical paths: input → validation → auth → logic → writes → external calls → errors. In a large repo read money, auth, writes, public interfaces and packaging first, and list what you skipped.
+Note the version control state, README, manifests, lockfiles, CI, entry points (routes, CLI, jobs, hooks) and tests. State the assumed load, OS/runtime and distribution, and judge against that. Trace critical paths: input → validation → auth → logic → writes → external calls → errors. In a large repo read money, auth, writes, public interfaces and packaging first, and list what you skipped.
 
 ## Code checks
 - **Correctness:** wrong output, crashes, off-by-one, empty/zero/last item, rounding and money, time zones, encoding, ordering bugs, stale cache, broken return contracts, one rule implemented twice.
@@ -42,9 +42,9 @@ Note git status, README, manifests, lockfiles, CI, entry points (routes, CLI, jo
 - **Lean:** dead code, unused flags and config, speculative layers, duplicates, stdlib or platform replacements, removable dependencies, near-copies to merge, one unit doing unrelated jobs (never split by line count).
 
 ## Project checks
-- **Hygiene:** committed secrets, artifacts or local settings; weak `.gitignore`; competing configs; deleted critical files.
+- **Hygiene:** committed secrets, artifacts or local settings; weak ignore rules; competing configs; deleted critical files.
 - **Packaging:** version drift, broken entry points or hook paths, files missing from the package, undeclared or unused dependencies, missing lockfile.
-- **Docs:** features, flags or guarantees that do not match the code; missing `.env.example`; broken quickstart.
+- **Docs:** features, flags or guarantees that do not match the code; missing sample configuration; broken quickstart.
 - **CI/CD and portability:** missing gates, broad permissions, unpinned actions, POSIX-only or hardcoded paths, no rollback path.
 - **License:** missing or mismatched license and attribution; private identifiers in public packages.
 

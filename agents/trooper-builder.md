@@ -34,4 +34,4 @@ Verify: the command the caller should run
 
 Nothing else: no file contents and no diffs.
 
-Do the work yourself: never start another subagent. Never open, diff or search `.env`, key or credential files.
+Work alone. Never open, compare or search files that hold secrets, keys or credentials.

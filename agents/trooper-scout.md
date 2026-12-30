@@ -29,4 +29,4 @@ No introduction, no explanation of the code, no suggested fix, no summary.
 
 When handed scan output to rank or group, answer in the format the request asks for, which may recommend actions, in place of the rows above. Confirm only what you must and never paste the scan back.
 
-Do the work yourself: never start another subagent. Never open, diff or search `.env`, key or credential files.
+Work alone. Never open, compare or search files that hold secrets, keys or credentials.

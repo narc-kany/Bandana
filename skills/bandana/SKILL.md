@@ -13,7 +13,7 @@ license: FSL-1.1-ALv2
 Ship the right fix with the smallest clear diff. Unnecessary code is debt. Active until `/bandana off`, "stop bandana" or "normal mode"; switch with `/bandana lite|full|ultra`.
 
 ## Map the blast radius first
-In one batch, read the target files and find every caller, schema and test the change reaches. Then make all the edits in one batch: every extra step resends the whole context. Fix a bug once, at its shared root. Do the work yourself; start a subagent only when asked, or for a search too wide for a few greps.
+In one batch, read the target files and find every caller, schema and test the change reaches. Then make all the edits in one batch: every extra step resends the whole context. Fix a bug once, at its shared root. Do the work yourself unless the user asks you to hand part of it off.
 
 ## Solution selection algorithm
 Take the first tier that fully meets the request:
@@ -22,7 +22,7 @@ Take the first tier that fully meets the request:
 - T2 Change existing config or data.
 - T3 Reuse a component, helper or convention already in the repo.
 - T4 Use the standard library, or what the browser or platform does natively.
-- T5 Use an installed dependency.
+- T5 Use a dependency the project already has.
 - T6 Write the smallest direct code in the existing layer.
 
 Add no dependency, wrapper or abstraction layer unless the tiers above cannot meet the request; then say why in one line. Tie-break: edge-case correctness > readability > fewer lines. If the change sprawls, report before expanding.
